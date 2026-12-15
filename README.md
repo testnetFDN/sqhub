@@ -31,7 +31,7 @@ Built with **SubQ Savant** for the Contextmaxxing Competition
 ### Debian package
 
 ```sh
-sudo apt install ./sqhub_0.2.1_amd64.deb
+sudo apt install ./sqhub_0.2.2_amd64.deb
 ```
 
 Needs `nodejs` (>= 18), `python3`, `python3-gi`, `gir1.2-gtk-3.0` and

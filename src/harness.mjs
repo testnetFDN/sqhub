@@ -270,7 +270,9 @@ function detectedAgents() {
     if (p.startsWith(path.join(h, ".config", "magpie") + path.sep)) continue;
     let detected = false;
     try {
-      detected = fs.existsSync(p) || fs.existsSync(path.dirname(p));
+      // the agent's own path, not its parent folder: ~/.config alone would
+      // make every agent that keeps its settings there look installed
+      detected = fs.existsSync(p);
     } catch {}
     if (!detected) continue;
     list.push({ name, title: a.title, path: p, detected: true, wired: false, supported: false, model: "" });
