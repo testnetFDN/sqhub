@@ -40,6 +40,20 @@ EOF
 
 install -m 0644 "$ROOT/assets/app-icon.svg" "$STAGE/usr/share/icons/hicolor/scalable/apps/sqhub.svg"
 
+# PNGs at the usual sizes: some menus only look for bitmap icons
+python3 - "$ROOT/assets/app-icon.svg" "$STAGE/usr/share/icons/hicolor" <<'PY'
+import os, sys, gi
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf
+src, base = sys.argv[1], sys.argv[2]
+for size in (16, 24, 32, 48, 64, 72, 96, 128, 256, 512):
+    d = os.path.join(base, f"{size}x{size}", "apps")
+    os.makedirs(d, exist_ok=True)
+    GdkPixbuf.Pixbuf.new_from_file_at_size(src, size, size).savev(
+        os.path.join(d, "sqhub.png"), "png", [], []
+    )
+PY
+
 INSTALLED=$(du -sk "$STAGE/opt" | cut -f1)
 cat > "$STAGE/DEBIAN/control" <<EOF
 Package: sqhub
