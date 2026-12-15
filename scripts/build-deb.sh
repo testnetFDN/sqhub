@@ -28,19 +28,17 @@ cat > "$STAGE/usr/share/applications/sqhub.desktop" <<'EOF'
 [Desktop Entry]
 Name=SubQ Hub
 Comment=Local SubQ model gateway: harnesses and providers
-Exec=sqhub-desktop
+Exec=/usr/bin/sqhub-desktop
+TryExec=/usr/bin/sqhub-desktop
 Icon=sqhub
 Terminal=false
 Type=Application
 Categories=Development;Utility;
 StartupNotify=true
+StartupWMClass=sqhub
 EOF
 
-node --input-type=module -e "
-import { iconSVG } from '$ROOT/src/icons.mjs';
-import fs from 'node:fs';
-fs.writeFileSync('$STAGE/usr/share/icons/hicolor/scalable/apps/sqhub.svg', iconSVG('subq/subq-savant-1.4'));
-"
+install -m 0644 "$ROOT/assets/app-icon.svg" "$STAGE/usr/share/icons/hicolor/scalable/apps/sqhub.svg"
 
 INSTALLED=$(du -sk "$STAGE/opt" | cut -f1)
 cat > "$STAGE/DEBIAN/control" <<EOF

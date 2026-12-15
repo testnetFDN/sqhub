@@ -4,7 +4,7 @@ import { convertRequest, convertResponse, StreamTranslator } from "./anthropic.m
 import nodePath from "node:path";
 import fs from "node:fs";
 import { dataDir, gatewayURL, loadConfig, saveConfig, subqKey, subqKeys } from "./config.mjs";
-import { brandDir, brandIcon, iconSVG, iconSlug, iconType } from "./icons.mjs";
+import { appIconPath, brandDir, brandIcon, iconSVG, iconSlug, iconType } from "./icons.mjs";
 import { harnessList, wireEntry, unwireEntry } from "./harness.mjs";
 
 function sendJSON(res, status, body) {
@@ -430,6 +430,7 @@ function dashboard(cfg, env) {
   const subq = cfg.upstream?.subq?.baseURL || "https://api.subq.ai/v1";
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<link rel="icon" href="/icons/p/app.svg" type="image/svg+xml"/>
 <title>SubQ Hub</title><style>${CSS}</style></head>
 <body><main>
   <div class="top"><h1>Sub<span class="q">Q</span> Hub</h1><span class="pill"><span id="dot" class="dot on"></span><span id="gw">${gw}</span></span><span class="pill" id="keypill"></span></div>
@@ -492,9 +493,9 @@ export function createGateway(cfg, env = process.env) {
 
     if (method === "GET" && path.startsWith("/icons/")) {
       const id = decodeURIComponent(url.pathname.slice("/icons/".length)).replace(/\.svg$/, "");
-      if (id === "p/subq") {
-        const own = nodePath.join(dataDir(env), "icons", "provider-subq.svg");
-        const file = fs.existsSync(own) ? own : nodePath.join(brandDir(), "subq.svg");
+      if (id === "p/subq" || id === "p/app") {
+        const own = id === "p/subq" ? nodePath.join(dataDir(env), "icons", "provider-subq.svg") : "";
+        const file = id === "p/app" ? appIconPath() : fs.existsSync(own) ? own : nodePath.join(brandDir(), "subq.svg");
         res.writeHead(200, { "Content-Type": iconType(file), "Cache-Control": "public, max-age=3600" });
         return res.end(fs.existsSync(file) ? fs.readFileSync(file) : iconSVG("subq"));
       }

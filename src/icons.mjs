@@ -92,6 +92,10 @@ export function brandDir() {
   return path.join(PKG_DIR, "assets", "brand-icons");
 }
 
+export function appIconPath() {
+  return path.join(PKG_DIR, "assets", "app-icon.svg");
+}
+
 // a few products ship under another product's mark
 const ALIASES = { vscodium: "vscode", cursorcli: "cursor" };
 

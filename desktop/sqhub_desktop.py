@@ -11,9 +11,18 @@ import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("WebKit2", "4.1")
-from gi.repository import Gtk, WebKit2  # noqa: E402
+from gi.repository import Gdk, GLib, Gtk, WebKit2  # noqa: E402
 
 URL = "http://127.0.0.1:18080/"
+
+
+def app_icon():
+    installed = "/usr/share/icons/hicolor/scalable/apps/sqhub.svg"
+    if os.path.exists(installed):
+        return installed
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    local = os.path.join(here, "assets", "app-icon.svg")
+    return local if os.path.exists(local) else ""
 
 
 def gateway_up():
@@ -52,6 +61,12 @@ class Window(Gtk.Window):
     def __init__(self):
         super().__init__(title="SubQ Hub")
         self.set_default_size(1000, 780)
+        icon = app_icon()
+        if icon:
+            try:
+                self.set_icon_from_file(icon)
+            except Exception:
+                pass
         view = WebKit2.WebView()
         settings = view.get_settings()
         settings.set_enable_developer_extras(True)
@@ -61,6 +76,9 @@ class Window(Gtk.Window):
 
 
 def main():
+    GLib.set_prgname("sqhub")
+    Gdk.set_program_class("sqhub")
+    Gtk.Window.set_default_icon_name("sqhub")
     ensure_gateway()
     win = Window()
     win.show_all()
