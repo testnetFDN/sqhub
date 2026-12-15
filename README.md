@@ -12,6 +12,17 @@ derived from its name.
 Built with **SubQ Savant** for the Contextmaxxing Competition
 (`#BuiltWithSavant`).
 
+![SubQ Hub - the Harnesses page](docs/screenshot.jpg)
+
+## Contents
+
+[Why](#why) · [Install](#install) · [Quick start](#quick-start) ·
+[Use SubQ in every harness](#use-subq-in-every-harness) ·
+[Providers and keys](#providers-and-keys) · [Models](#models) ·
+[How it uses SubQ Savant](#how-it-uses-subq-savant) · [CLI](#cli) ·
+[Troubleshooting](#troubleshooting) · [Layout](#layout) ·
+[Development](#development) · [License](#license)
+
 ## Why
 
 - **Any harness, one URL.** OpenAI-compatible tools use `/v1`; Anthropic-native
@@ -140,6 +151,26 @@ sqhub unwire opencode    # take it back out again
 sqhub config             # show the config (keys masked)
 ```
 
+## Troubleshooting
+
+- **The app icon is missing from the menu.** Run
+  `gtk-update-icon-cache -f ~/.local/share/icons/hicolor` and
+  `update-desktop-database ~/.local/share/applications`, then log out and back
+  in. Menus cache their icons.
+- **Nothing happens when I click the app.** Launch it from a terminal with
+  `sqhub-desktop`; any GTK/WebKit error shows there. If it opens, the click was
+  a stale launcher - remove old `sqhub.desktop` files and reinstall.
+- **Port 18080 is already in use.** Something else is on it:
+  `ss -tlnp | grep 18080`. Stop it, or change `gateway.port` in the config.
+- **My harness is not in the list.** Only harnesses installed on this machine
+  are shown. Without an adapter it appears as DETECTED and cannot be connected
+  yet.
+- **SubQ answers 401.** Add your own SubQ API key under Providers → Accounts
+  (or `sqhub key`). SubQ Hub never ships a key.
+- **A planner refuses the model for its context.** The Antigravity-format list
+  reports the real context with a 32,768-token output cap; if a tool asks for
+  more output than that, lower its max output tokens.
+
 ## Layout
 
 - `bin/sqhub.mjs` - the CLI
@@ -152,7 +183,9 @@ sqhub config             # show the config (keys masked)
 - `src/agents.json` - the agent catalog: config paths only, checked locally
 - `assets/brand-icons/` - bundled brand marks, resolved by harness name
 - `desktop/sqhub_desktop.py` - the GTK + WebKit window
+- `scripts/install-user.sh` - per-user install and `--uninstall`
 - `scripts/build-deb.sh` - builds the `.deb`
+- `docs/` - pictures for this README
 - `test/` - `npm test`
 
 ## Development
@@ -161,3 +194,7 @@ sqhub config             # show the config (keys masked)
 npm test                 # 9 tests: catalog, icons, harness wire/unwire, gateway
 ./scripts/build-deb.sh   # dist/sqhub_<version>_amd64.deb
 ```
+
+## License
+
+MIT - see [LICENSE](LICENSE).
