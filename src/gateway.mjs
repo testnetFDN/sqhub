@@ -1,0 +1,655 @@
+import http from "node:http";
+import { allModels, providerFor, refreshCatalog, SUBQ_CONTEXT, SUBQ_ADVERTISED_OUTPUT } from "./catalog.mjs";
+import { convertRequest, convertResponse, StreamTranslator } from "./anthropic.mjs";
+import nodePath from "node:path";
+import fs from "node:fs";
+import { dataDir, gatewayURL, loadConfig, saveConfig, subqKey, subqKeys } from "./config.mjs";
+import { brandDir, brandIcon, iconSVG, iconSlug, iconType } from "./icons.mjs";
+import { harnessList, wireEntry, unwireEntry } from "./harness.mjs";
+
+function sendJSON(res, status, body) {
+  const raw = Buffer.from(JSON.stringify(body));
+  res.writeHead(status, { "Content-Type": "application/json", "Content-Length": raw.length });
+  res.end(raw);
+}
+
+function oaiError(res, status, message, type = "api_error") {
+  sendJSON(res, status, { error: { message, type, param: null, code: null } });
+}
+
+function readBody(req, max = 64 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    req.on("data", (c) => {
+      total += c.length;
+      if (total > max) {
+        reject(Object.assign(new Error("request body too large"), { status: 413 }));
+        req.destroy();
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks)));
+    req.on("error", reject);
+  });
+}
+
+function findModel(cfg, id, env) {
+  const models = allModels(cfg, env);
+  return models.find((m) => m.id === id) || models.find((m) => m.upstreamId === id) || null;
+}
+
+function authorized(req, cfg) {
+  const expected = cfg.gateway?.apiKey;
+  if (!expected) return true;
+  const got = (req.headers.authorization || "").replace(/^Bearer\s+/i, "") || req.headers["x-api-key"] || "";
+  return got === expected;
+}
+
+function antigravityList(cfg, env) {
+  const list = allModels(cfg, env).map((m) => {
+    const big = m.provider === "subq";
+    return {
+      modelId: m.id,
+      displayName: m.id,
+      maxTokens: big ? SUBQ_CONTEXT : 1_000_000,
+      maxOutputTokens: big ? SUBQ_ADVERTISED_OUTPUT : 128_000,
+      supportsImages: true,
+      supportsThinking: true,
+    };
+  });
+  return { list };
+}
+
+async function proxy(req, res, cfg, env, bodyBuf, pathAndQuery) {
+  let body;
+  try {
+    body = JSON.parse(bodyBuf.toString("utf8") || "{}");
+  } catch {
+    return oaiError(res, 400, "request body is not valid JSON", "invalid_request_error");
+  }
+  const model = findModel(cfg, body.model, env);
+  if (!model) return oaiError(res, 404, `no model "${body.model}": sqhub models lists them`, "invalid_request_error");
+  const upstream = providerFor(cfg, model, env);
+  if (!upstream || !upstream.baseURL) return oaiError(res, 500, `provider "${model.provider}" has no base URL`);
+  if (!upstream.apiKey) return oaiError(res, 401, `provider "${model.provider}" has no API key: add one in Providers`);
+  if (upstream.protocol === "anthropic") {
+    return oaiError(res, 400, `provider "${model.provider}" speaks the Anthropic protocol: use /v1/messages`, "invalid_request_error");
+  }
+
+  body.model = model.upstreamId;
+  const headers = { "Content-Type": "application/json", Authorization: `Bearer ${upstream.apiKey}` };
+  if (req.headers.accept) headers.Accept = req.headers.accept;
+
+  let up;
+  try {
+    up = await fetch(`${upstream.baseURL}${pathAndQuery}`, {
+      method: "POST",
+      headers,
+      body: Buffer.from(JSON.stringify(body)),
+      signal: AbortSignal.timeout(30 * 60_000),
+    });
+  } catch (err) {
+    return oaiError(res, 502, `${model.provider}: ${err.message}`);
+  }
+
+  res.writeHead(up.status, { "Content-Type": up.headers.get("content-type") || "application/json", "Cache-Control": "no-store" });
+  if (!up.body) return res.end();
+  const reader = up.body.getReader();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      res.write(value);
+    }
+  } catch {
+    // client went away or upstream cut the stream
+  } finally {
+    res.end();
+  }
+}
+
+// Anthropic Messages in, OpenAI Chat Completions to the provider, Anthropic out.
+async function anthropicProxy(req, res, cfg, env, bodyBuf) {
+  let body;
+  try {
+    body = JSON.parse(bodyBuf.toString("utf8") || "{}");
+  } catch {
+    return oaiError(res, 400, "request body is not valid JSON", "invalid_request_error");
+  }
+  const payload = convertRequest(body);
+  const model = findModel(cfg, payload.model, env);
+  if (!model) return oaiError(res, 404, `no model "${payload.model}": sqhub models lists them`, "invalid_request_error");
+  const upstream = providerFor(cfg, model, env);
+  if (!upstream || !upstream.baseURL) return oaiError(res, 500, `provider "${model.provider}" has no base URL`);
+  if (!upstream.apiKey) return oaiError(res, 401, `provider "${model.provider}" has no API key: add one in Providers`);
+
+  if (upstream.protocol === "anthropic") {
+    // The provider speaks Anthropic natively: forward the request as it is.
+    let up;
+    try {
+      up = await fetch(`${upstream.baseURL}/messages`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${upstream.apiKey}`,
+          "x-api-key": upstream.apiKey,
+          "anthropic-version": req.headers["anthropic-version"] || "2023-06-01",
+        },
+        body: bodyBuf,
+        signal: AbortSignal.timeout(30 * 60_000),
+      });
+    } catch (err) {
+      return oaiError(res, 502, `${model.provider}: ${err.message}`);
+    }
+    res.writeHead(up.status, { "Content-Type": up.headers.get("content-type") || "application/json" });
+    if (!up.body) return res.end();
+    const r = up.body.getReader();
+    try {
+      for (;;) {
+        const { done, value } = await r.read();
+        if (done) break;
+        res.write(value);
+      }
+    } catch {}
+    return res.end();
+  }
+
+  payload.model = model.upstreamId;
+  let up;
+  try {
+    up = await fetch(`${upstream.baseURL}/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${upstream.apiKey}` },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(30 * 60_000),
+    });
+  } catch (err) {
+    return oaiError(res, 502, `${model.provider}: ${err.message}`);
+  }
+
+  if (!payload.stream) {
+    const text = await up.text();
+    if (!up.ok) {
+      res.writeHead(up.status, { "Content-Type": "application/json" });
+      return res.end(text);
+    }
+    let json;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      return oaiError(res, 502, "upstream sent a reply that is not JSON");
+    }
+    return sendJSON(res, 200, convertResponse(json, body.model));
+  }
+
+  res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" });
+  const tr = new StreamTranslator(body.model || model.id);
+  const reader = up.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  const handleLine = (line) => {
+    const t = line.trim();
+    if (!t.startsWith("data:")) return;
+    const data = t.slice(5).trim();
+    if (!data || data === "[DONE]") return;
+    let chunk;
+    try {
+      chunk = JSON.parse(data);
+    } catch {
+      return;
+    }
+    for (const ev of tr.push(chunk)) res.write(ev);
+  };
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf("\n")) >= 0) {
+        handleLine(buf.slice(0, i));
+        buf = buf.slice(i + 1);
+      }
+    }
+    if (buf) handleLine(buf);
+  } catch {
+    // upstream cut the stream; close the message cleanly below
+  }
+  for (const ev of tr.end()) res.write(ev);
+  res.end();
+}
+
+// ---------- the app UI ----------
+
+const CSS = `
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:#070c14;color:#dfe8f5;font:14px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace}
+main{max-width:860px;margin:0 auto;padding:28px 16px 70px}
+.top{display:flex;align-items:center;gap:10px;margin-bottom:2px}
+h1{font-size:19px;margin:0;font-weight:600}
+h1 .q{color:#46b3ff}
+.sub{color:#7d8ca6;margin:0 0 20px;font-size:12px}
+.pill{display:inline-flex;align-items:center;gap:6px;border:1px solid #1d2a42;background:#0c1424;border-radius:999px;padding:4px 10px;font-size:11px;color:#9fb0cc}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.on{background:#38d47f}.off{background:#8a97ad}
+nav{display:flex;gap:6px;margin:0 0 18px}
+nav a{padding:7px 16px;border:1px solid #1d2a42;border-radius:9px;color:#9fb0cc;text-decoration:none;background:#0b1220;font-size:13px}
+nav a.active{color:#fff;border-color:#2f6fed;background:#12203c}
+h2{font-size:11px;color:#7d8ca6;text-transform:uppercase;letter-spacing:.14em;margin:22px 0 9px;font-weight:600}
+.card{border:1px solid #1d2a42;border-radius:13px;background:#0b1220;margin-bottom:10px;overflow:hidden}
+.card-head{display:flex;align-items:center;gap:12px;padding:12px 14px;min-width:0}
+.hicon{width:34px;height:34px;border-radius:8px;flex:none}
+.brand{border-radius:2px;background:#0b1220}
+.grow{flex:1;min-width:0}
+.title{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.subline{display:flex;align-items:center;gap:6px;font-size:11px;color:#7d8ca6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card-body{display:flex;align-items:center;gap:8px;padding:0 14px 12px 60px;flex-wrap:wrap}
+select{background:#080e1a;border:1px solid #24324e;color:#cfe0f7;border-radius:8px;padding:7px 9px;font:inherit;font-size:12px;max-width:100%;min-width:0;flex:1}
+.details{display:none;padding:0 14px 12px 60px;font-size:11px;color:#6c7c96;word-break:break-all}
+.details.show{display:block}
+button{background:#2f6fed;color:#fff;border:0;border-radius:8px;padding:7px 12px;font:inherit;font-size:12px;cursor:pointer}
+button.ghost{background:#16233d;border:1px solid #24324e;color:#cfe0f7}
+button.small{padding:4px 9px;font-size:11px}
+button:disabled{opacity:.45;cursor:default}
+input{background:#080e1a;border:1px solid #24324e;color:#dfe8f5;border-radius:8px;padding:8px 10px;font:inherit;font-size:12px;flex:1;min-width:0}
+.row{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #101a2c;min-width:0}
+.row:last-child{border-bottom:0}
+.row > button{flex:none}
+.row .subline{min-width:0}
+#filter{width:100%;margin:0 0 8px}
+.switch{position:relative;width:44px;height:25px;flex:none;display:inline-block}
+.switch input{opacity:0;width:0;height:0;position:absolute}
+.switch i{position:absolute;inset:0;background:#24324e;border-radius:999px;cursor:pointer;transition:.15s}
+.switch i:before{content:"";position:absolute;width:19px;height:19px;left:3px;top:3px;background:#8ea0bb;border-radius:50%;transition:.15s}
+.switch input:checked + i{background:#2f6fed}
+.switch input:checked + i:before{transform:translateX(19px);background:#fff}
+.badge{font-size:10px;border-radius:5px;padding:1px 7px;white-space:nowrap}
+.lock{color:#ffd166;border:1px solid #5a4a1a;background:#2a220e}
+.ok{color:#38d47f;border:1px solid #1c4a33;background:#0e241a}
+.no{color:#8ea0bb;border:1px solid #24324e;background:#0d1526}
+.note{color:#6c7c96;font-size:11px;margin:8px 2px}
+.form{padding:4px 14px 14px;display:grid;gap:8px}
+.field{display:flex;align-items:center;gap:10px}
+.field > span{width:80px;flex:none;font-size:11px;color:#7d8ca6}
+.field input,.field select{flex:1;background:#080e1a;border:1px solid #24324e;color:#dfe8f5;border-radius:8px;padding:7px 9px;font:inherit;font-size:12px}
+.field input:disabled{opacity:.55}
+.check{display:flex;align-items:center;gap:8px;font-size:12px;color:#9fb0cc}
+.check input{flex:none;width:15px;height:15px;margin:0}
+.form-actions{display:flex;gap:8px;margin-top:2px}
+.edit{background:#16233d;border:1px solid #24324e;color:#cfe0f7}
+.mline{padding:6px 14px;font-size:11.5px;color:#8ea0bb;border-bottom:1px solid #101a2c;display:flex;align-items:center;gap:8px}
+.mline:last-child{border-bottom:0}
+.mline .badge{font-size:9px;padding:0 5px}
+.toast{position:fixed;right:16px;bottom:16px;background:#12203c;border:1px solid #2f6fed;border-radius:8px;padding:10px 14px;font-size:12px;display:none;max-width:70vw}
+@media (max-width:560px){
+  main{padding:18px 10px 60px}
+  h1{font-size:17px}
+  .card-head{gap:9px;padding:10px 10px}
+  .card-body,.details{padding-left:10px;padding-right:10px}
+  .row{gap:8px;padding:8px 10px}
+  .hicon{width:28px;height:28px}
+  .switch{width:40px;height:23px}
+  .switch i:before{width:17px;height:17px}
+  .switch input:checked + i:before{transform:translateX(17px)}
+  .field{flex-wrap:wrap}
+  .field > span{width:100%}
+  nav a{padding:6px 12px}
+}
+`;
+
+const APP_JS = `
+var $ = function (s) { return document.querySelector(s); };
+function esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function toast(t){ var el=$('#toast'); el.textContent=t; el.style.display='block'; clearTimeout(toast.t); toast.t=setTimeout(function(){ el.style.display='none'; },2800); }
+async function post(url, body){
+  var r = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body||{})});
+  var j = await r.json().catch(function(){ return {}; });
+  if(!r.ok) throw new Error((j.error && j.error.message) || j.message || ('HTTP '+r.status));
+  return j;
+}
+function tab(name){
+  Array.prototype.forEach.call(document.querySelectorAll('nav a'), function(a){ a.classList.toggle('active', a.dataset.tab===name); });
+  $('#panel-harnesses').style.display = name==='harnesses' ? '' : 'none';
+  $('#panel-providers').style.display = name==='providers' ? '' : 'none';
+}
+function modelOptions(h, models){
+  var out = '<option value="">Default model</option>';
+  for(var i=0;i<models.length;i++){
+    var m = models[i];
+    out += '<option value="'+esc(m.id)+'"'+(h.model===m.id?' selected':'')+'>'+esc(m.id)+'</option>';
+  }
+  return out;
+}
+function wiredCard(h, models){
+  var icon = '/icons/h/'+encodeURIComponent(h.name)+'.svg?v=2';
+  return '<div class="card">' +
+    '<div class="card-head">' +
+      '<img class="hicon" src="'+icon+'" width="34" height="34" alt=""/>' +
+      '<div class="grow"><div class="title">'+esc(h.title)+'</div>' +
+      '<div class="subline"><span class="dot on"></span>Connected · '+models.length+' models</div></div>' +
+      '<label class="switch"><input type="checkbox" checked data-toggle="'+esc(h.name)+'"/><i></i></label>' +
+    '</div>' +
+    '<div class="card-body">' +
+      '<select data-model="'+esc(h.name)+'">'+modelOptions(h, models)+'</select>' +
+      '<button class="ghost small" data-details="'+esc(h.name)+'">Details</button>' +
+    '</div>' +
+    '<div class="details" id="det-'+esc(h.name)+'">'+esc(h.path)+'</div>' +
+  '</div>';
+}
+function freeRow(h){
+  var icon = '/icons/h/'+encodeURIComponent(h.name)+'.svg?v=2';
+  var where = h.path ? h.path : (h.detected ? 'installed' : 'not detected');
+  var action = h.supported === false
+    ? '<span class="badge no" title="Belum ada adapter untuk agent ini">DETECTED</span>'
+    : '<button class="small" data-connect="'+esc(h.name)+'">Connect</button>';
+  return '<div class="row" data-title="'+esc(h.title.toLowerCase())+'">' +
+    '<img class="hicon" src="'+icon+'" width="30" height="30" alt=""/>' +
+    '<div class="grow"><div class="title">'+esc(h.title)+'</div><div class="subline">'+esc(where)+'</div></div>' +
+    action +
+  '</div>';
+}
+async function render(){
+  var s = await (await fetch('/api/state')).json();
+  $('#gw').textContent = s.gatewayUrl;
+  $('#dot').className = 'dot ' + (s.running ? 'on' : 'off');
+  $('#keypill').textContent = s.keySet ? 'SubQ key: set' : 'SubQ key: not set';
+  var wired = s.harnesses.filter(function(h){ return h.wired; });
+  var rest = s.harnesses.filter(function(h){ return !h.wired; });
+  $('#connected').innerHTML = wired.length ? wired.map(function(h){ return wiredCard(h, s.models); }).join('') : '<p class="note">No harness connected yet.</p>';
+  $('#available').innerHTML = rest.length ? rest.map(freeRow).join('') : '<p class="note">'+(s.harnesses.length ? 'Every harness is connected.' : 'No harness found on this machine.')+'</p>';
+  $('#available-count').textContent = rest.length;
+  $('#models').innerHTML = s.models.map(function(m){
+    return '<div class="mline">'+esc(m.id)+' <span class="badge '+(m.locked?'lock':'no')+'">'+(m.locked?'LOCKED':'EXTRA')+'</span></div>';
+  }).join('');
+  var p = s.provider || {};
+  $('#p-name').value = p.name || 'SubQ';
+  $('#p-url').value = p.baseURL || '';
+  $('#p-fetch').checked = p.fetchModels !== false;
+  $('#p-sub').textContent = p.baseURL || '';
+  var keys = p.keys || [];
+  $('#keys').innerHTML = keys.length ? keys.map(function(k, i){
+    return '<div class="row"><div class="grow"><div class="title">key …'+esc(k.hint)+'</div></div>' +
+      '<button class="ghost small" data-key-remove="'+i+'">Remove</button></div>';
+  }).join('') : '<p class="note" style="padding:10px 14px">No key yet. Add your own SubQ key below.</p>';
+}
+document.addEventListener('change', async function(e){
+  var t = e.target;
+  try {
+    if(t.dataset && t.dataset.toggle !== undefined){
+      var name = t.dataset.toggle;
+      if(t.checked){ await post('/api/wire', {name:name}); toast('Connected '+name); }
+      else { await post('/api/unwire', {name:name}); toast('Disconnected '+name); }
+      render();
+    }
+    if(t.dataset && t.dataset.model !== undefined){
+      await post('/api/harness-model', {name:t.dataset.model, model:t.value});
+      toast(t.value ? 'Model set: '+t.value : 'Model reset');
+    }
+  } catch(err){ toast('Error: '+err.message); render(); }
+});
+document.addEventListener('input', function(e){
+  if(e.target.id !== 'filter') return;
+  var q = e.target.value.toLowerCase();
+  Array.prototype.forEach.call(document.querySelectorAll('#available .row'), function(r){
+    r.style.display = (r.dataset.title || '').indexOf(q) >= 0 ? '' : 'none';
+  });
+});
+document.addEventListener('click', async function(e){
+  var b = e.target.closest('button');
+  if(b && b.dataset.connect){ try{ await post('/api/wire', {name:b.dataset.connect}); toast('Connected '+b.dataset.connect); render(); }catch(err){ toast('Error: '+err.message); } return; }
+  if(b && b.dataset.details){ var d=$('#det-'+b.dataset.details); if(d) d.classList.toggle('show'); return; }
+  if(b && b.dataset.act === 'refresh'){ b.disabled=true; try{ await post('/api/refresh'); toast('SubQ model list refreshed'); render(); }catch(err){ toast('Error: '+err.message); } b.disabled=false; return; }
+  if(b && b.dataset.act === 'save-provider'){
+    try{
+      await post('/api/provider', {name:$('#p-name').value, baseURL:$('#p-url').value, fetchModels:$('#p-fetch').checked});
+      toast('Provider saved');
+      render();
+    }catch(err){ toast('Error: '+err.message); }
+    return;
+  }
+  if(b && b.dataset.act === 'key-add'){
+    var kv=$('#keyinput').value.trim();
+    if(!kv){ toast('Paste a key first'); return; }
+    try{ await post('/api/key-add', {key:kv}); $('#keyinput').value=''; toast('Key added'); render(); }catch(err){ toast('Error: '+err.message); }
+    return;
+  }
+  if(b && b.dataset.keyRemove !== undefined){
+    try{ await post('/api/key-remove', {index:Number(b.dataset.keyRemove)}); toast('Key removed'); render(); }catch(err){ toast('Error: '+err.message); }
+    return;
+  }
+  var a = e.target.closest('nav a'); if(a) tab(a.dataset.tab);
+});
+render();
+`;
+
+function dashboard(cfg, env) {
+  const gw = gatewayURL(cfg);
+  const subq = cfg.upstream?.subq?.baseURL || "https://api.subq.ai/v1";
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>SubQ Hub</title><style>${CSS}</style></head>
+<body><main>
+  <div class="top"><h1>Sub<span class="q">Q</span> Hub</h1><span class="pill"><span id="dot" class="dot on"></span><span id="gw">${gw}</span></span><span class="pill" id="keypill"></span></div>
+  <p class="sub">local model gateway // one endpoint for every harness</p>
+
+  <nav><a href="#" data-tab="harnesses" class="active">Harnesses</a><a href="#" data-tab="providers">Providers</a></nav>
+
+  <section id="panel-harnesses">
+    <h2>Connected</h2>
+    <div id="connected"></div>
+    <h2>Connect another harness (<span id="available-count">0</span>)</h2>
+    <input id="filter" placeholder="Filter harnesses..."/>
+    <div class="card" id="available"></div>
+    <p class="note">Connecting writes the gateway into that harness's own config file. Nothing is changed until you connect it.</p>
+  </section>
+
+  <section id="panel-providers" style="display:none">
+    <h2>Providers</h2>
+    <div class="card">
+      <div class="card-head">
+        <img class="hicon brand" src="/icons/p/subq.svg" width="34" height="34" alt=""/>
+        <div class="grow"><div class="title">SubQ</div><div class="subline" id="p-sub">${subq}</div></div>
+        <span class="badge ok">BUILT-IN</span>
+      </div>
+      <div class="form">
+        <label class="field"><span>Name</span><input id="p-name" autocomplete="off"/></label>
+        <label class="field"><span>Base URL</span><input id="p-url" autocomplete="off"/></label>
+        <label class="check"><input type="checkbox" id="p-fetch"/> Fetch the model list</label>
+        <div class="form-actions"><button data-act="save-provider">Save</button><button class="ghost" data-act="refresh">Refresh models</button></div>
+      </div>
+    </div>
+
+    <h2>Accounts</h2>
+    <div class="card" id="keys"></div>
+    <div class="row" style="border:0;padding:8px 0">
+      <input id="keyinput" type="password" placeholder="Add a SubQ API key (sk-...)" autocomplete="off"/>
+      <button data-act="key-add">Add key</button>
+    </div>
+
+    <h2>Models</h2>
+    <div class="card" id="models"></div>
+    <p class="note">SubQ models are locked: they always stay in the list. Each person brings their own API keys.</p>
+  </section>
+</main><div id="toast" class="toast"></div><script>${APP_JS}</script></body></html>`;
+}
+
+// ---------- server ----------
+
+export function createGateway(cfg, env = process.env) {
+  return http.createServer(async (req, res) => {
+    const url = new URL(req.url || "/", "http://localhost");
+    const path = url.pathname;
+    const method = req.method || "GET";
+
+    if (method === "GET" && path === "/") {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      return res.end(dashboard(cfg, env));
+    }
+    if (method === "GET" && path === "/health") return sendJSON(res, 200, { ok: true });
+
+    if (method === "GET" && path.startsWith("/icons/")) {
+      const id = decodeURIComponent(url.pathname.slice("/icons/".length)).replace(/\.svg$/, "");
+      if (id === "p/subq") {
+        const own = nodePath.join(dataDir(env), "icons", "provider-subq.svg");
+        const file = fs.existsSync(own) ? own : nodePath.join(brandDir(), "subq.svg");
+        res.writeHead(200, { "Content-Type": iconType(file), "Cache-Control": "public, max-age=3600" });
+        return res.end(fs.existsSync(file) ? fs.readFileSync(file) : iconSVG("subq"));
+      }
+      let name = null;
+      if (id.startsWith("h/")) {
+        const slugName = id.slice(2);
+        const entry = harnessList(cfg, env).find((h) => h.name === slugName);
+        const brand = entry && brandIcon(entry.title);
+        if (brand) {
+          try {
+            let bytes = fs.readFileSync(brand);
+            // a mark drawn with currentColor would be black on our dark page
+            if (nodePath.extname(brand) === ".svg") {
+              const text = bytes.toString("utf8");
+              if (text.includes("currentColor")) bytes = Buffer.from(text.replace(/currentColor/g, "#e6edf8"));
+            }
+            res.writeHead(200, { "Content-Type": iconType(brand), "Cache-Control": "no-cache" });
+            return res.end(bytes);
+          } catch {}
+        }
+        name = `harness/${slugName}`;
+      } else name = allModels(cfg, env).find((m) => iconSlug(m.id) === id)?.id || null;
+      if (!name) return sendJSON(res, 404, { error: "no such icon" });
+      const cache = id.startsWith("h/") ? "no-cache" : "public, max-age=3600";
+      res.writeHead(200, { "Content-Type": "image/svg+xml", "Cache-Control": cache });
+      return res.end(iconSVG(name));
+    }
+
+    // app API
+    if (method === "GET" && path === "/api/state") {
+      const key = subqKey(cfg, env);
+      let running = false;
+      try {
+        running = (await fetch(`${gatewayURL(cfg)}/health`, { signal: AbortSignal.timeout(1500) })).ok;
+      } catch {
+        running = false;
+      }
+      const s = cfg.upstream?.subq || {};
+      return sendJSON(res, 200, {
+        gatewayUrl: gatewayURL(cfg),
+        running,
+        keySet: Boolean(key),
+        provider: {
+          name: s.name || "SubQ",
+          baseURL: s.baseURL || "",
+          protocol: s.protocol || "openai-chat",
+          fetchModels: s.fetchModels !== false,
+          keys: subqKeys(cfg, env).map((k) => ({ hint: k.slice(-4) })),
+        },
+        harnesses: harnessList(cfg, env),
+        models: allModels(cfg, env).map((m) => ({ id: m.id, locked: m.locked, icon: iconSlug(m.id) })),
+      });
+    }
+    if (method === "POST" && path.startsWith("/api/")) {
+      let body = {};
+      try {
+        body = JSON.parse((await readBody(req, 1 << 20)).toString("utf8") || "{}");
+      } catch {
+        return sendJSON(res, 400, { error: { message: "bad JSON" } });
+      }
+      try {
+        if (path === "/api/wire" || path === "/api/unwire") {
+          const entry = harnessList(cfg, env).find((h) => h.name === body.name);
+          if (!entry) return sendJSON(res, 404, { error: { message: `no harness "${body.name}"` } });
+          if (path === "/api/wire" && entry.supported === false) {
+            return sendJSON(res, 400, { error: { message: `"${entry.title}" terdeteksi, tapi adapter-nya belum ada` } });
+          }
+          const r = path === "/api/wire" ? wireEntry(entry, cfg, env) : unwireEntry(entry, env);
+          return sendJSON(res, 200, { ok: true, ...r });
+        }
+        if (path === "/api/harness-model") {
+          const { setHarnessModel } = await import("./harness.mjs");
+          setHarnessModel(cfg, body.name, body.model);
+          saveConfig(cfg, env);
+          return sendJSON(res, 200, { ok: true });
+        }
+        if (path === "/api/refresh") {
+          const models = await refreshCatalog(cfg, env);
+          return sendJSON(res, 200, { ok: true, models: models.length });
+        }
+        if (path === "/api/provider") {
+          const s = cfg.upstream.subq;
+          if (typeof body.name === "string" && body.name.trim()) s.name = body.name.trim();
+          if (typeof body.baseURL === "string" && body.baseURL.trim()) s.baseURL = body.baseURL.trim().replace(/\/$/, "");
+          if (["openai-chat", "openai-responses", "anthropic", "gemini"].includes(body.protocol)) s.protocol = body.protocol;
+          if (typeof body.fetchModels === "boolean") s.fetchModels = body.fetchModels;
+          saveConfig(cfg, env);
+          return sendJSON(res, 200, { ok: true });
+        }
+        if (path === "/api/key-add") {
+          const key = String(body.key || "").trim();
+          if (!key) return sendJSON(res, 400, { error: { message: "empty key" } });
+          const s = cfg.upstream.subq;
+          s.keys = [...(Array.isArray(s.keys) ? s.keys : []), key];
+          saveConfig(cfg, env);
+          return sendJSON(res, 200, { ok: true });
+        }
+        if (path === "/api/key-remove") {
+          const s = cfg.upstream.subq;
+          const keys = Array.isArray(s.keys) ? s.keys : [];
+          const i = Number(body.index);
+          if (!Number.isInteger(i) || i < 0 || i >= keys.length) return sendJSON(res, 400, { error: { message: "no such key" } });
+          keys.splice(i, 1);
+          s.keys = keys;
+          saveConfig(cfg, env);
+          return sendJSON(res, 200, { ok: true });
+        }
+      } catch (err) {
+        return sendJSON(res, 400, { error: { message: err.message } });
+      }
+      return sendJSON(res, 404, { error: { message: "no such action" } });
+    }
+
+    if (!authorized(req, cfg))
+      return oaiError(res, 401, "this gateway has a key: send it as Authorization: Bearer or x-api-key", "authentication_error");
+
+    if (method === "GET" && path === "/v1/models") {
+      if ((url.searchParams.get("format") || "") === "antigravity") return sendJSON(res, 200, antigravityList(cfg, env));
+      const data = allModels(cfg, env).map((m) => ({
+        id: m.id,
+        object: "model",
+        owned_by: m.provider,
+        name: m.id,
+        locked: m.locked,
+        icon: `/icons/${iconSlug(m.id)}.svg`,
+      }));
+      return sendJSON(res, 200, { object: "list", data });
+    }
+
+    if (method === "POST" && path === "/v1/messages/count_tokens") {
+      const bodyBuf = await readBody(req);
+      const approx = Math.ceil((bodyBuf.toString("utf8").length || 1) / 4);
+      return sendJSON(res, 200, { input_tokens: approx });
+    }
+
+    if (method === "POST" && ["/v1/chat/completions", "/v1/completions", "/v1/responses"].includes(path)) {
+      let bodyBuf;
+      try {
+        bodyBuf = await readBody(req);
+      } catch (err) {
+        return oaiError(res, err.status || 400, err.message);
+      }
+      return proxy(req, res, cfg, env, bodyBuf, `${path.slice("/v1".length)}${url.search}`);
+    }
+
+    if (method === "POST" && path === "/v1/messages") {
+      let bodyBuf;
+      try {
+        bodyBuf = await readBody(req);
+      } catch (err) {
+        return oaiError(res, err.status || 400, err.message);
+      }
+      return anthropicProxy(req, res, cfg, env, bodyBuf);
+    }
+
+    return oaiError(res, 404, `no route ${method} ${path}`);
+  });
+}

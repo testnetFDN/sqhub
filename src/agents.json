@@ -1,0 +1,394 @@
+[
+  {
+    "title": "AionUi",
+    "path": "~/.config/AionUi"
+  },
+  {
+    "title": "Air (JetBrains IDEs)",
+    "path": "~/.jetbrains/acp.json"
+  },
+  {
+    "title": "Ante",
+    "path": "~/.ante/catalog.json"
+  },
+  {
+    "title": "Antigravity",
+    "path": "~/.antigravity/settings.json"
+  },
+  {
+    "title": "Antigravity CLI",
+    "path": "~/.gemini/antigravity-cli/settings.json"
+  },
+  {
+    "title": "Aside",
+    "path": "~/.aside/u/0/settings.json"
+  },
+  {
+    "title": "AstrBot",
+    "path": "~/.astrbot/data/cmd_config.json"
+  },
+  {
+    "title": "AtomCode",
+    "path": "~/.atomcode/config.toml"
+  },
+  {
+    "title": "Avibe",
+    "path": "~/.avibe/config/config.json"
+  },
+  {
+    "title": "Bub",
+    "path": "~/.bub/config.yml"
+  },
+  {
+    "title": "cc-haha",
+    "path": "~/.claude/cc-haha/providers.json"
+  },
+  {
+    "title": "Cherry Studio",
+    "path": "~/.config/CherryStudio"
+  },
+  {
+    "title": "Cindy",
+    "path": "~/.config/Cindy"
+  },
+  {
+    "title": "Claude Desktop",
+    "path": "~/.config/Claude/claude_desktop_config.json"
+  },
+  {
+    "title": "Cline",
+    "path": "~/.cline/data/settings/providers.json"
+  },
+  {
+    "title": "CodeBuddy",
+    "path": "~/.codebuddy/models.json"
+  },
+  {
+    "title": "Codex",
+    "path": "~/.codex/config.toml"
+  },
+  {
+    "title": "Command Code",
+    "path": "~/.commandcode/settings.json"
+  },
+  {
+    "title": "Copilot (JetBrains)",
+    "path": "~/.config/github-copilot/byok.json"
+  },
+  {
+    "title": "Copilot CLI",
+    "path": "~/.copilot/settings.json"
+  },
+  {
+    "title": "Craft Agents",
+    "path": "~/.craft-agent/config.json"
+  },
+  {
+    "title": "Crush",
+    "path": "~/.config/crush/crush.json"
+  },
+  {
+    "title": "Cursor CLI",
+    "path": "~/.cursor/cli-config.json"
+  },
+  {
+    "title": "DeepSeek Harness",
+    "path": "~/.dsh/profiles/web/cordis.patch.yml"
+  },
+  {
+    "title": "DevEco Code",
+    "path": "~/.config/deveco/deveco.json"
+  },
+  {
+    "title": "Devin",
+    "path": "~/.config/devin/config.json"
+  },
+  {
+    "title": "Dim",
+    "path": "~/.config/magpie/dim.json"
+  },
+  {
+    "title": "Droid",
+    "path": "~/.factory/settings.json"
+  },
+  {
+    "title": "DS Bot",
+    "path": "~/.ds-bot/profiles/ds-bot/cordis.patch.yml"
+  },
+  {
+    "title": "Empryo",
+    "path": "~/.empryo/config.json"
+  },
+  {
+    "title": "Feynman",
+    "path": "~/.feynman/agent/settings.json"
+  },
+  {
+    "title": "fx",
+    "path": "~/.fx/settings.json"
+  },
+  {
+    "title": "Gemini CLI",
+    "path": "~/.gemini/settings.json"
+  },
+  {
+    "title": "GitHub Copilot",
+    "path": "~/.copilot/data.db"
+  },
+  {
+    "title": "Goose",
+    "path": "~/.config/goose/config.yaml"
+  },
+  {
+    "title": "Grok App",
+    "path": "~/.local/share/grok-app/agent-home/config.toml"
+  },
+  {
+    "title": "Grok Build",
+    "path": "~/.grok/config.toml"
+  },
+  {
+    "title": "Hermes Agent",
+    "path": "~/.hermes/config.yaml"
+  },
+  {
+    "title": "Infinitary",
+    "path": "~/.config/magpie/infinitary/models.json"
+  },
+  {
+    "title": "jcode",
+    "path": "~/.jcode/config.toml"
+  },
+  {
+    "title": "JetBrains Air",
+    "path": "~/.config/JetBrains/Air/acp.json"
+  },
+  {
+    "title": "Juggler",
+    "path": "~/.config/juggler/accounts.json"
+  },
+  {
+    "title": "Kigi",
+    "path": "~/.kigi/config.toml"
+  },
+  {
+    "title": "Kimi Code",
+    "path": "~/.kimi-code/config.toml"
+  },
+  {
+    "title": "Kiro Crew",
+    "path": "~/.kiro/crew/config.json"
+  },
+  {
+    "title": "Kun",
+    "path": "~/.kun/data/model-connections.v2.json"
+  },
+  {
+    "title": "LiveAgent",
+    "path": "~/.liveagent/config.json"
+  },
+  {
+    "title": "MiMo Code",
+    "path": "~/.config/mimocode/mimocode.json"
+  },
+  {
+    "title": "MiniMax Code",
+    "path": "~/.minimax/config.yaml"
+  },
+  {
+    "title": "miniQ",
+    "path": "~/.local/share/miniq/settings.json"
+  },
+  {
+    "title": "Mister Morph",
+    "path": "~/.morph/config.yaml"
+  },
+  {
+    "title": "Mistral Vibe",
+    "path": "~/.vibe/config.toml"
+  },
+  {
+    "title": "MothX",
+    "path": "~/.mothx/settings.json"
+  },
+  {
+    "title": "mu",
+    "path": "~/.mu/agent/settings.json"
+  },
+  {
+    "title": "Muse Code",
+    "path": "~/.config/muse/settings.json"
+  },
+  {
+    "title": "nanobot",
+    "path": "~/.nanobot/config.json"
+  },
+  {
+    "title": "NewMax",
+    "path": "~/.newmax/newmax.db"
+  },
+  {
+    "title": "NextAI Translator",
+    "path": "~/.config/xyz.yetone.apps.openai-translator/config.json"
+  },
+  {
+    "title": "Nowledge Mem",
+    "path": "~/.config/co.nowledge.mem.desktop/remote_llm.json"
+  },
+  {
+    "title": "Obsidian",
+    "path": "~/.config/obsidian/obsidian.json"
+  },
+  {
+    "title": "oi",
+    "path": "~/.config/oi/config.json"
+  },
+  {
+    "title": "OmO",
+    "path": "~/.omo/agent/settings.json"
+  },
+  {
+    "title": "omp",
+    "path": "~/.omp/agent/config.yml"
+  },
+  {
+    "title": "Open Code Review",
+    "path": "~/.opencodereview/config.json"
+  },
+  {
+    "title": "OpenBot",
+    "path": "~/.config/OpenBot/openbot-custom-providers-v1.json"
+  },
+  {
+    "title": "OpenChamber",
+    "path": "~/.config/openchamber/preferences.json"
+  },
+  {
+    "title": "OpenClaw",
+    "path": "~/.openclaw/openclaw.json"
+  },
+  {
+    "title": "OpenCode",
+    "path": "~/.config/opencode/opencode.json"
+  },
+  {
+    "title": "OpenHanako",
+    "path": "~/.hanako/provider-catalog.json"
+  },
+  {
+    "title": "OpenMausBot",
+    "path": "~/.openmausbot/config.json"
+  },
+  {
+    "title": "OpenPencil",
+    "path": "~/.config/openpencil/settings.json"
+  },
+  {
+    "title": "Paimon",
+    "path": "~/.config/paimon/config.json"
+  },
+  {
+    "title": "Paseo",
+    "path": "~/.paseo/config.json"
+  },
+  {
+    "title": "Pencil",
+    "path": "~/.pencil/models.json"
+  },
+  {
+    "title": "PenguinHarness",
+    "path": "~/.penguin/data/default_project/.project_config.toml"
+  },
+  {
+    "title": "Pi",
+    "path": "~/.pi/agent/settings.json"
+  },
+  {
+    "title": "PI-Desktop",
+    "path": "~/.pi-desktop/pi.sqlite"
+  },
+  {
+    "title": "PopAgent",
+    "path": "~/Library/Preferences/ai.popagent.app.plist"
+  },
+  {
+    "title": "Prime Agent",
+    "path": "~/.prime/agent/settings.json"
+  },
+  {
+    "title": "Qoder",
+    "path": "~/.qoder/settings.json"
+  },
+  {
+    "title": "Qoder CN",
+    "path": "~/.qoder-cn/settings.json"
+  },
+  {
+    "title": "Qwen Code",
+    "path": "~/.qwen/settings.json"
+  },
+  {
+    "title": "QwenPaw",
+    "path": "~/.qwenpaw/workspaces/default/agent.json"
+  },
+  {
+    "title": "Raycast",
+    "path": "~/.config/raycast/ai/providers.yaml"
+  },
+  {
+    "title": "Reasonix Studio",
+    "path": "~/.reasonix/config.toml"
+  },
+  {
+    "title": "Shelley",
+    "path": "~/.config/shelley/shelley.sock"
+  },
+  {
+    "title": "Snow CLI",
+    "path": "~/.snow/profiles/magpie.json"
+  },
+  {
+    "title": "StepCode",
+    "path": "~/.stepcode/config.toml"
+  },
+  {
+    "title": "T3 Code",
+    "path": "~/.t3/userdata/settings.json"
+  },
+  {
+    "title": "Tinycast",
+    "path": "~/Library/Preferences/com.abueammar.tinycast.plist"
+  },
+  {
+    "title": "Tuanjie Cowork",
+    "path": "~/.codely/settings.json"
+  },
+  {
+    "title": "VSCodium",
+    "path": "~/.config/VSCodium/User/settings.json"
+  },
+  {
+    "title": "WorkBuddy",
+    "path": "~/.workbuddy/models.json"
+  },
+  {
+    "title": "WorkBuddy AI",
+    "path": "~/.workbuddy-ai/models.json"
+  },
+  {
+    "title": "Wox",
+    "path": "~/.wox/wox-user/wox.db"
+  },
+  {
+    "title": "ZCode",
+    "path": "~/.zcode/v2/config.json"
+  },
+  {
+    "title": "Zed",
+    "path": "~/.config/zed/settings.json"
+  },
+  {
+    "title": "Zoo Code",
+    "path": "~/.config/Code/User/settings.json"
+  }
+]

@@ -1,0 +1,18 @@
+{
+  "name": "sqhub",
+  "version": "0.2.0",
+  "description": "SubQ Hub - a local model gateway: locked SubQ models, harness wiring, automatic model icons",
+  "type": "module",
+  "bin": {
+    "sqhub": "./bin/sqhub.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test test/",
+    "start": "node bin/sqhub.mjs serve"
+  },
+  "license": "MIT",
+  "private": true
+}
