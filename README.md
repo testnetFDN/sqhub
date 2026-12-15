@@ -28,24 +28,32 @@ Built with **SubQ Savant** for the Contextmaxxing Competition
 
 ## Install
 
-### Debian package
+The `.deb` is on the [Releases](https://github.com/testnetFDN/sqhub/releases)
+page. Both ways install the same app - pick one.
+
+Needs `nodejs` (>= 18), `python3`, `python3-gi`, `gir1.2-gtk-3.0` and
+`gir1.2-webkit2-4.1`.
+
+### Debian package (system-wide)
 
 ```sh
 sudo apt install ./sqhub_0.2.2_amd64.deb
 ```
 
-Needs `nodejs` (>= 18), `python3`, `python3-gi`, `gir1.2-gtk-3.0` and
-`gir1.2-webkit2-4.1`. Then launch **SubQ Hub** from the menu (or
-`sqhub-desktop`), or use the CLI: `sqhub serve`.
-
-### From source
+### Per user, no root
 
 ```sh
 git clone https://github.com/testnetFDN/sqhub.git
 cd sqhub
-npm test
-node bin/sqhub.mjs serve
+./scripts/install-user.sh
 ```
+
+That puts the app in your menu, the window in `~/.local/bin/sqhub-desktop`,
+the CLI in `~/.local/bin/sqhub` and the icons in `~/.local/share/icons`.
+Remove it again with `./scripts/install-user.sh --uninstall`.
+
+Either way, launch **SubQ Hub** from the menu, or run `sqhub serve` for the
+gateway alone.
 
 ## Quick start
 
