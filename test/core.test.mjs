@@ -8,6 +8,7 @@ import { defaultConfig, loadConfig, saveConfig, configPath } from "../src/config
 import { allModels, addExtraModel, removeModel, isLocked } from "../src/catalog.mjs";
 import { iconSVG, initials, iconSlug, writeIcon } from "../src/icons.mjs";
 import { wireHarness, unwireHarness } from "../src/harness.mjs";
+import { collectFiles, buildPrompt } from "../src/pack.mjs";
 
 function tempEnv() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sqhub-test-"));
@@ -53,6 +54,23 @@ test("icons are deterministic and derived from the model name", () => {
   const { env } = tempEnv();
   const file = writeIcon("subq/subq-savant-1.4", env);
   assert.ok(fs.existsSync(file));
+});
+
+test("pack collects text files in one prompt and skips junk", () => {
+  const { dir } = tempEnv();
+  fs.mkdirSync(path.join(dir, "project", "node_modules"), { recursive: true });
+  fs.mkdirSync(path.join(dir, "project", "src"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "project", "src", "a.mjs"), "export const a = 1;\n");
+  fs.writeFileSync(path.join(dir, "project", "README.md"), "# hi\n");
+  fs.writeFileSync(path.join(dir, "project", "node_modules", "dep.js"), "should not be read\n");
+  fs.writeFileSync(path.join(dir, "project", "blob.bin"), Buffer.from([0, 1, 2, 3]));
+  const { files } = collectFiles([path.join(dir, "project")]);
+  const paths = files.map((f) => path.basename(f.path)).sort();
+  assert.deepEqual(paths, ["README.md", "a.mjs"]);
+  const prompt = buildPrompt(files, "what is this?");
+  assert.match(prompt, /## Question\nwhat is this\?/);
+  assert.match(prompt, /### .*a\.mjs/);
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test("opencode harness wire and unwire", () => {

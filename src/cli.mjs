@@ -1,8 +1,10 @@
+import fs from "node:fs";
 import { createGateway } from "./gateway.mjs";
 import { loadConfig, saveConfig, gatewayURL, subqKey, APP_NAME } from "./config.mjs";
 import { allModels, addExtraModel, removeModel, refreshCatalog, isLocked } from "./catalog.mjs";
 import { harnessNames, wireHarness, unwireHarness, HARNESSES } from "./harness.mjs";
 import { listIcons, writeIcon } from "./icons.mjs";
+import { packRequest } from "./pack.mjs";
 
 const HELP = `${APP_NAME} (sqhub) - local model gateway
 
@@ -14,6 +16,8 @@ const HELP = `${APP_NAME} (sqhub) - local model gateway
   sqhub wire <harness>           write the gateway into a harness's config
   sqhub unwire <harness>         take it out again
   sqhub harnesses                what can be wired: ${harnessNames().join(", ")}
+  sqhub pack <path...> --ask "..." [--model id] [--max-bytes N] [--out file]
+                                 send whole files/directories as ONE request (no chunking)
   sqhub key [set]                set the SubQ API key (read from stdin, never printed)
   sqhub config [get|set k=v]      show or change the config
 `;
@@ -117,6 +121,36 @@ export async function run(argv, env = process.env) {
     }
     case "harnesses": {
       for (const [name, h] of Object.entries(HARNESSES)) out(`${name.padEnd(10)} ${h.title}  -> ${h.path()}`);
+      return 0;
+    }
+    case "pack": {
+      const paths = [];
+      let ask = "";
+      let model = "subq/subq-savant-1.4";
+      let maxBytes;
+      let outFile;
+      for (let i = 0; i < rest.length; i++) {
+        const a = rest[i];
+        if (a === "--ask") ask = rest[++i] || "";
+        else if (a === "--model") model = rest[++i] || model;
+        else if (a === "--max-bytes") maxBytes = Number(rest[++i]) || undefined;
+        else if (a === "--out") outFile = rest[++i];
+        else paths.push(a);
+      }
+      if (!paths.length) {
+        out('pack what? sqhub pack <path...> --ask "..."');
+        return 1;
+      }
+      if (!ask) ask = "Map this project completely: what it does, how it is structured, and anything that looks wrong, inconsistent or unfinished.";
+      const r = await packRequest({ paths, ask, model, env, maxBytes });
+      out(`one request: ${r.files} files, ${r.bytes} bytes, ${r.prompt_tokens ?? "?"} prompt tokens -> ${r.completion_tokens ?? "?"} completion tokens`);
+      if (outFile) {
+        fs.writeFileSync(outFile, r.answer + "\n");
+        out(`answer written to ${outFile}`);
+      } else {
+        out("");
+        out(r.answer);
+      }
       return 0;
     }
     case "key": {
