@@ -227,7 +227,7 @@ const CSS = `
 body::before{content:"";position:fixed;top:0;left:0;right:0;height:3px;z-index:9;background:linear-gradient(90deg,#fee235 0 20%,#888 20% 40%,#2f499e 40% 60%,#3f7d3c 60% 80%,#ea5324 80% 100%)}
 :root{color-scheme:dark;--bg:#070c14;--panel:#0b1322;--line:#1c2740;--text:#e6edf7;--muted:#7d8ca6;--accent:#fee235;--ok:#3f7d3c;--amber:#fee235;--subq-blue:#2f499e;--subq-orange:#ea5324;--subq-gray:#888--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 *{box-sizing:border-box}
-body{margin:0;background:radial-gradient(1100px 520px at 12% -12%,#0f1d36 0%,transparent 55%),radial-gradient(900px 500px at 100% 0%,#0a1424 0%,transparent 50%),var(--bg);color:var(--text);font:14px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+body{margin:0;background:#080d16;color:var(--text);font:14px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
 main{max-width:880px;margin:0 auto;padding:30px 18px 80px}
 .top{display:flex;align-items:center;gap:12px;min-width:0}
 .top > img{width:38px;height:38px;border-radius:10px;flex:none}
