@@ -5,7 +5,7 @@ import nodePath from "node:path";
 import fs from "node:fs";
 import { dataDir, gatewayURL, loadConfig, saveConfig, subqKey, subqKeys } from "./config.mjs";
 import { appIconPath, brandDir, brandIcon, iconSVG, iconSlug, iconType } from "./icons.mjs";
-import { harnessList, wireEntry, unwireEntry } from "./harness.mjs";
+import { harnessList, harnessStatus, wireEntry, wireHarness, unwireEntry } from "./harness.mjs";
 
 function sendJSON(res, status, body) {
   const raw = Buffer.from(JSON.stringify(body));
@@ -586,6 +586,11 @@ export function createGateway(cfg, env = process.env) {
           const { setHarnessModel } = await import("./harness.mjs");
           setHarnessModel(cfg, body.name, body.model);
           saveConfig(cfg, env);
+          // a connected harness takes the picked model right away
+          if (harnessStatus(body.name, cfg, env)?.wired) {
+            const r = wireHarness(body.name, cfg, env);
+            return sendJSON(res, 200, { ok: true, ...r });
+          }
           return sendJSON(res, 200, { ok: true });
         }
         if (path === "/api/refresh") {

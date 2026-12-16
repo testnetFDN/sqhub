@@ -148,6 +148,7 @@ export async function run(argv, env = process.env) {
       const shown = JSON.parse(JSON.stringify(cfg));
       const mask = (v) => (typeof v === "string" && v.length > 8 ? `…${v.slice(-4)}` : v);
       if (shown.upstream?.subq?.apiKey) shown.upstream.subq.apiKey = mask(shown.upstream.subq.apiKey);
+      if (Array.isArray(shown.upstream?.subq?.keys)) shown.upstream.subq.keys = shown.upstream.subq.keys.map(mask);
       for (const p of Object.values(shown.providers || {})) if (p.apiKey) p.apiKey = mask(p.apiKey);
       out(JSON.stringify(shown, null, 2));
       return 0;

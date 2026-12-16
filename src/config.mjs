@@ -70,9 +70,10 @@ export function saveConfig(cfg, env = process.env) {
 
 export function subqKeys(cfg, env = process.env) {
   const s = cfg.upstream?.subq || {};
-  return [env.SUBQ_API_KEY, ...(Array.isArray(s.keys) ? s.keys : []), s.apiKey]
+  const all = [env.SUBQ_API_KEY, ...(Array.isArray(s.keys) ? s.keys : []), s.apiKey]
     .map((k) => String(k || "").trim())
     .filter(Boolean);
+  return [...new Set(all)];
 }
 
 export function subqKey(cfg, env = process.env) {

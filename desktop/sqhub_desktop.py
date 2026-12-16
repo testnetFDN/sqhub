@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """SubQ Hub - a small GTK window around the local dashboard."""
+import json
 import os
 import shutil
 import subprocess
@@ -14,7 +15,17 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("WebKit2", "4.1")
 from gi.repository import Gdk, GLib, Gtk, WebKit2  # noqa: E402
 
-URL = "http://127.0.0.1:18080/"
+def gateway_url():
+    base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    try:
+        with open(os.path.join(base, "sqhub", "config.json"), encoding="utf-8") as f:
+            g = (json.load(f) or {}).get("gateway") or {}
+        return "http://%s:%d" % (g.get("host") or "127.0.0.1", int(g.get("port") or 18080))
+    except Exception:
+        return "http://127.0.0.1:18080"
+
+
+URL = gateway_url() + "/"
 
 
 def app_icon():
@@ -28,7 +39,7 @@ def app_icon():
 
 def gateway_up():
     try:
-        with urllib.request.urlopen("http://127.0.0.1:18080/health", timeout=1.5) as r:
+        with urllib.request.urlopen(URL + "health", timeout=1.5) as r:
             return r.status == 200
     except Exception:
         return False
