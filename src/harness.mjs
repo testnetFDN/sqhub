@@ -41,10 +41,18 @@ const MARK_END = "# <<< sqhub";
 // with, so wiring it means also preparing its launcher. This is our edit to
 // make, and our edit to take back.
 const antigravityEnv = (gw) => `env AGY_LLM_GATEWAY_URL=${gw} AGY_LLM_GATEWAY_WIRE_PROTOCOL=openai AGY_LLM_GATEWAY_API_KEY=sqhub`;
-const SYSTEM_ANTIGRAVITY = "/usr/share/applications/antigravity.desktop";
 
+// Where Antigravity's launcher lives differs per install; look for it instead
+// of assuming one name. An override must keep the same file name to win.
 function antigravityLauncher() {
-  return path.join(home(), ".local", "share", "applications", "antigravity.desktop");
+  const userDir = path.join(home(), ".local", "share", "applications");
+  for (const dir of [userDir, "/usr/share/applications"]) {
+    try {
+      const name = fs.readdirSync(dir).find((n) => /^antigravity.*\.desktop$/i.test(n));
+      if (name) return { source: path.join(dir, name), target: path.join(userDir, name) };
+    } catch {}
+  }
+  return null;
 }
 
 function addGatewayToExec(text, gw) {
@@ -154,13 +162,12 @@ ${MARK_END}`;
       writeJSON(file, cur);
       const changed = ["models.listSource -> SubQ Hub", "gateway.url -> SubQ Hub", ...(pick ? [`defaultModelId = ${pick}`] : [])];
       const launcher = antigravityLauncher();
-      const source = fs.existsSync(launcher) ? launcher : fs.existsSync(SYSTEM_ANTIGRAVITY) ? SYSTEM_ANTIGRAVITY : null;
-      if (source) {
-        const text = fs.readFileSync(source, "utf8");
+      if (launcher) {
+        const text = fs.readFileSync(launcher.source, "utf8");
         const next = addGatewayToExec(text, gw);
         if (next !== text) {
-          fs.mkdirSync(path.dirname(launcher), { recursive: true });
-          fs.writeFileSync(launcher, next);
+          fs.mkdirSync(path.dirname(launcher.target), { recursive: true });
+          fs.writeFileSync(launcher.target, next);
           changed.push("launcher -> SubQ Hub env");
         }
       }
@@ -177,11 +184,11 @@ ${MARK_END}`;
         changed.push("gateway disabled, listSource removed");
       }
       const launcher = antigravityLauncher();
-      if (fs.existsSync(launcher)) {
-        const restored = removeGatewayFromExec(fs.readFileSync(launcher, "utf8"));
-        const system = fs.existsSync(SYSTEM_ANTIGRAVITY) ? fs.readFileSync(SYSTEM_ANTIGRAVITY, "utf8") : null;
-        if (system !== null && restored === system) fs.rmSync(launcher);
-        else fs.writeFileSync(launcher, restored);
+      if (launcher && fs.existsSync(launcher.target)) {
+        const restored = removeGatewayFromExec(fs.readFileSync(launcher.target, "utf8"));
+        const original = fs.readFileSync(launcher.source, "utf8");
+        if (launcher.target !== launcher.source && restored === original) fs.rmSync(launcher.target);
+        else fs.writeFileSync(launcher.target, restored);
         changed.push("launcher restored");
       }
       return { path: file, changed };
