@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { allModels, SUBQ_CONTEXT, SUBQ_ADVERTISED_OUTPUT } from "./catalog.mjs";
+import { allModels, contextLimit, SUBQ_ADVERTISED_OUTPUT } from "./catalog.mjs";
 import { gatewayURL } from "./config.mjs";
 
 // Our own catalog of where each agent keeps its settings. It is only a list of
@@ -51,9 +51,9 @@ function removeBlock(text) {
 function opencodeEntry(cfg, models) {
   const gw = gatewayURL(cfg);
   const modelMap = {};
-  // Without a limit, OpenCode falls back to its 200k/32k default for any model
-  // it has no metadata for. SubQ models really take 4M in, so say so.
-  for (const m of models) modelMap[m.id] = { name: m.id, limit: { context: SUBQ_CONTEXT, output: SUBQ_ADVERTISED_OUTPUT } };
+  // Describe each model with its own context window, so the harness does not
+  // have to guess a default.
+  for (const m of models) modelMap[m.id] = { name: m.id, limit: { context: contextLimit(m.id), output: SUBQ_ADVERTISED_OUTPUT } };
   return {
     name: "SubQ Hub",
     npm: "@ai-sdk/openai-compatible",
@@ -98,6 +98,8 @@ export const HARNESSES = {
       const block = `${MARK_START}
 ${pick ? `model = "${pick}"
 model_provider = "sqhub"
+model_context_window = ${contextLimit(pick)}
+model_max_output_tokens = ${SUBQ_ADVERTISED_OUTPUT}
 ` : ""}[model_providers.sqhub]
 name = "SubQ Hub"
 base_url = "${gw}/v1"
@@ -150,7 +152,11 @@ ${MARK_END}`;
       const cur = readJSON(file) || {};
       cur.env = { ...(cur.env || {}), ANTHROPIC_BASE_URL: gatewayURL(cfg), ANTHROPIC_API_KEY: "sqhub" };
       const pick = chosen(cfg, "claude-code");
-      if (pick) cur.env.ANTHROPIC_MODEL = pick;
+      if (pick) {
+        cur.env.ANTHROPIC_MODEL = pick;
+        // Without this Claude Code assumes 1M and compacts early.
+        cur.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS = String(contextLimit(pick));
+      }
       writeJSON(file, cur);
       return { path: file, changed: ["env.ANTHROPIC_BASE_URL -> SubQ Hub", "env.ANTHROPIC_API_KEY = sqhub"] };
     },
@@ -160,6 +166,7 @@ ${MARK_END}`;
       if (!cur?.env) return { path: file, changed: [] };
       if (cur.env.ANTHROPIC_API_KEY === "sqhub") delete cur.env.ANTHROPIC_API_KEY;
       if (String(cur.env.ANTHROPIC_BASE_URL || "").startsWith("http://127.0.0.1")) delete cur.env.ANTHROPIC_BASE_URL;
+      delete cur.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS;
       writeJSON(file, cur);
       return { path: file, changed: ["removed the SubQ Hub env entries"] };
     },

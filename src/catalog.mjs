@@ -15,13 +15,75 @@ export const BUILTIN_SUBQ_MODELS = Object.freeze([
   "subq-snap-preview",
 ]);
 
+// Context windows differ per model (Savant is 4M, Snap is 384K), and the
+// Models API does not report them. These are the documented values, used
+// until the API itself has been asked: when a request cannot fit, SubQ's error
+// says the model's context window, and probeContextLimits() reads it from
+// there and caches it.
 export const SUBQ_CONTEXT = 4_194_304;
-// What Antigravity is told the output may be. Its check is
-// MaxTokenLimit <= context - maxOutputTokens, so the advertised output must be
-// well under the context even though the real context is 4M.
+export const SUBQ_SNAP_CONTEXT = 393_216;
+// What harnesses are told the output may be. Antigravity checks
+// MaxTokenLimit <= context - maxOutputTokens, so keep it well under the
+// smallest context window.
 export const SUBQ_ADVERTISED_OUTPUT = 32_768;
 
+export function fallbackContext(modelId) {
+  const id = String(modelId).split("/").pop().toLowerCase();
+  if (id.includes("snap")) return SUBQ_SNAP_CONTEXT;
+  return SUBQ_CONTEXT;
+}
+
 const cachePath = (env) => path.join(dataDir(env), "catalog-subq.json");
+const limitsPath = (env) => path.join(dataDir(env), "model-limits.json");
+
+export function loadModelLimits(env = process.env) {
+  try {
+    const j = JSON.parse(fs.readFileSync(limitsPath(env), "utf8"));
+    if (j && typeof j === "object" && !Array.isArray(j)) {
+      return Object.fromEntries(Object.entries(j).filter(([, v]) => Number.isFinite(v) && v > 0));
+    }
+  } catch {}
+  return {};
+}
+
+export function saveModelLimits(limits, env = process.env) {
+  const file = limitsPath(env);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(limits, null, 2) + "\n");
+}
+
+/** Context window of one model: what the API told us, or the documented value. */
+export function contextLimit(modelId, env = process.env) {
+  const id = String(modelId).split("/").pop();
+  return loadModelLimits(env)[id] || fallbackContext(id);
+}
+
+/**
+ * Ask the API for every model's context window. A request whose max_tokens is
+ * larger than the window is rejected before any tokens are generated, and the
+ * error names the window, so this is cheap and safe.
+ */
+export async function probeContextLimits(cfg, env = process.env, fetchImpl = fetch) {
+  const key = subqKeys(cfg, env)[0] || "";
+  if (!key) return loadModelLimits(env);
+  const base = (cfg.upstream?.subq?.baseURL || "https://api.subq.ai/v1").replace(/\/$/, "");
+  const limits = { ...loadModelLimits(env) };
+  for (const id of subqModelIds(cfg, env)) {
+    try {
+      const res = await fetchImpl(`${base}/chat/completions`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, "content-type": "application/json" },
+        body: JSON.stringify({ model: id, messages: [{ role: "user", content: "hi" }], max_tokens: 99_999_999 }),
+        signal: AbortSignal.timeout(30_000),
+      });
+      const text = await res.text();
+      const m = text.match(/context window of (\d+) tokens/i);
+      if (m) limits[id] = Number(m[1]);
+    } catch {}
+  }
+  saveModelLimits(limits, env);
+  return limits;
+}
 
 export function loadCachedCatalog(env = process.env) {
   try {
@@ -37,6 +99,10 @@ export function saveCachedCatalog(models, env = process.env) {
   fs.writeFileSync(file, JSON.stringify({ fetchedAt: new Date().toISOString(), models }, null, 2) + "\n");
 }
 
+// Providers spell the context window differently. Take whichever field is
+// there, the same way Magpie normalizes its provider metadata.
+const LIMIT_FIELDS = ["context_length", "context_window", "max_context_window", "max_context_tokens", "maxContextLimit", "contextWindowSize"];
+
 export async function refreshCatalog(cfg, env = process.env, fetchImpl = fetch) {
   const key = subqKeys(cfg, env)[0] || "";
   const base = cfg.upstream?.subq?.baseURL || "https://api.subq.ai/v1";
@@ -49,6 +115,15 @@ export async function refreshCatalog(cfg, env = process.env, fetchImpl = fetch) 
   const models = (j.data || []).map((m) => m.id).filter((id) => typeof id === "string" && id);
   if (!models.length) throw new Error("SubQ model list came back empty");
   saveCachedCatalog(models, env);
+  const limits = { ...loadModelLimits(env) };
+  for (const m of j.data || []) {
+    const found = LIMIT_FIELDS.map((f) => m?.[f]).find((v) => Number.isFinite(v) && v > 0);
+    if (m?.id && found) limits[m.id] = found;
+  }
+  saveModelLimits(limits, env);
+  try {
+    await probeContextLimits(cfg, env, fetchImpl);
+  } catch {}
   return models;
 }
 

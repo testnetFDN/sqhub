@@ -1,5 +1,5 @@
 import http from "node:http";
-import { allModels, providerFor, refreshCatalog, SUBQ_CONTEXT, SUBQ_ADVERTISED_OUTPUT } from "./catalog.mjs";
+import { allModels, providerFor, refreshCatalog, contextLimit, SUBQ_ADVERTISED_OUTPUT } from "./catalog.mjs";
 import { convertRequest, convertResponse, StreamTranslator } from "./anthropic.mjs";
 import nodePath from "node:path";
 import fs from "node:fs";
@@ -53,7 +53,7 @@ function antigravityList(cfg, env) {
     return {
       modelId: m.id,
       displayName: m.id,
-      maxTokens: big ? SUBQ_CONTEXT : 1_000_000,
+      maxTokens: big ? contextLimit(m.id, env) : 1_000_000,
       maxOutputTokens: big ? SUBQ_ADVERTISED_OUTPUT : 128_000,
       supportsImages: true,
       supportsThinking: true,
@@ -650,7 +650,7 @@ export function createGateway(cfg, env = process.env) {
         owned_by: m.provider,
         name: m.id,
         locked: m.locked,
-        context_length: m.provider === "subq" ? SUBQ_CONTEXT : undefined,
+        context_length: m.provider === "subq" ? contextLimit(m.id, env) : undefined,
         max_output_tokens: m.provider === "subq" ? SUBQ_ADVERTISED_OUTPUT : undefined,
         icon: `/icons/${iconSlug(m.id)}.svg`,
       }));
