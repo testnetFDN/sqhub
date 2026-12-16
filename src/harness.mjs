@@ -119,16 +119,17 @@ ${MARK_END}`;
   },
 
   agy: {
-    title: "Antigravity (agy TUI models)",
+    title: "Antigravity",
     path: () => path.join(home(), ".antigravity", "settings.json"),
-    wire(cfg) {
+    wire(cfg, models) {
       const file = this.path();
       const gw = gatewayURL(cfg);
       const cur = readJSON(file) || {};
       cur.models = cur.models || {};
       cur.models.listSource = `${gw}/v1/models?format=antigravity`;
       cur.gateway = { ...(cur.gateway || {}), enabled: true, url: gw, apiKey: "sqhub", wireProtocol: "openai" };
-      const pick = chosen(cfg, "agy");
+      // the IDE needs a model to select when it applies the gateway list
+      const pick = chosen(cfg, "agy") || models[0]?.id || "";
       if (pick) cur.models.defaultModelId = pick;
       writeJSON(file, cur);
       return { path: file, changed: ["models.listSource -> SubQ Hub", "gateway.url -> SubQ Hub", ...(pick ? [`defaultModelId = ${pick}`] : [])] };
