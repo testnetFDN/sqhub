@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { allModels } from "./catalog.mjs";
+import { allModels, SUBQ_CONTEXT, SUBQ_ADVERTISED_OUTPUT } from "./catalog.mjs";
 import { gatewayURL } from "./config.mjs";
 
 // Our own catalog of where each agent keeps its settings. It is only a list of
@@ -51,7 +51,9 @@ function removeBlock(text) {
 function opencodeEntry(cfg, models) {
   const gw = gatewayURL(cfg);
   const modelMap = {};
-  for (const m of models) modelMap[m.id] = { name: m.id };
+  // Without a limit, OpenCode falls back to its 200k/32k default for any model
+  // it has no metadata for. SubQ models really take 4M in, so say so.
+  for (const m of models) modelMap[m.id] = { name: m.id, limit: { context: SUBQ_CONTEXT, output: SUBQ_ADVERTISED_OUTPUT } };
   return {
     name: "SubQ Hub",
     npm: "@ai-sdk/openai-compatible",

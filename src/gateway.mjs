@@ -650,6 +650,8 @@ export function createGateway(cfg, env = process.env) {
         owned_by: m.provider,
         name: m.id,
         locked: m.locked,
+        context_length: m.provider === "subq" ? SUBQ_CONTEXT : undefined,
+        max_output_tokens: m.provider === "subq" ? SUBQ_ADVERTISED_OUTPUT : undefined,
         icon: `/icons/${iconSlug(m.id)}.svg`,
       }));
       return sendJSON(res, 200, { object: "list", data });

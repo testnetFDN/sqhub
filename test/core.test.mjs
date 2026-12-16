@@ -66,6 +66,7 @@ test("opencode harness wire and unwire", () => {
     assert.ok(saved.providers.sqhub);
     assert.equal(saved.providers.sqhub.settings.baseURL, "http://127.0.0.1:18080/v1");
     assert.ok(Object.keys(saved.providers.sqhub.models).includes("subq/subq-savant-1.4"));
+    assert.equal(saved.providers.sqhub.models["subq/subq-savant-1.4"].limit.context, 4_194_304);
     unwireHarness("opencode");
     const after = JSON.parse(fs.readFileSync(r.path, "utf8"));
     assert.equal(after.providers.sqhub, undefined);
