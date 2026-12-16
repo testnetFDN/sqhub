@@ -1,6 +1,6 @@
 {
   "name": "sqhub",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "description": "SubQ Hub - a local model gateway: locked SubQ models, harness wiring, automatic model icons",
   "type": "module",
   "bin": {
