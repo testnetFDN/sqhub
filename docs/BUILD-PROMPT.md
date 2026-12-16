@@ -237,7 +237,8 @@ call `<baseURL>/chat/completions`, and convert back (see below).
 - For each message, `role` is `assistant` or `user`. A non-array content is one
   text block.
 - User `tool_result` blocks become separate `role: "tool"` messages with
-  `tool_call_id` and the text content (or `"(no output)"`).
+  `tool_call_id` and the text content (or `"(no output)"`). They are emitted
+  before that turn's text message, and tests must expect that order.
 - Text blocks are concatenated; base64 `image` blocks become
   `{type: "image_url", image_url: {url: "data:<media>;base64,<data>"}}`.
 - Assistant `tool_use` blocks become `tool_calls: [{id, type: "function",
