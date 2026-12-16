@@ -224,79 +224,91 @@ async function anthropicProxy(req, res, cfg, env, bodyBuf) {
 // ---------- the app UI ----------
 
 const CSS = `
-:root{color-scheme:dark}
+:root{color-scheme:dark;--bg:#070c14;--panel:#0b1322;--line:#1c2740;--text:#e6edf7;--muted:#7d8ca6;--accent:#46b3ff;--ok:#38d47f;--amber:#ffd166;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 *{box-sizing:border-box}
-body{margin:0;background:#070c14;color:#dfe8f5;font:14px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace}
-main{max-width:860px;margin:0 auto;padding:28px 16px 70px}
-.top{display:flex;align-items:center;gap:10px;margin-bottom:2px}
-h1{font-size:19px;margin:0;font-weight:600}
-h1 .q{color:#46b3ff}
-.sub{color:#7d8ca6;margin:0 0 20px;font-size:12px}
-.pill{display:inline-flex;align-items:center;gap:6px;border:1px solid #1d2a42;background:#0c1424;border-radius:999px;padding:4px 10px;font-size:11px;color:#9fb0cc}
-.dot{width:8px;height:8px;border-radius:50%;display:inline-block}
-.on{background:#38d47f}.off{background:#8a97ad}
-nav{display:flex;gap:6px;margin:0 0 18px}
-nav a{padding:7px 16px;border:1px solid #1d2a42;border-radius:9px;color:#9fb0cc;text-decoration:none;background:#0b1220;font-size:13px}
-nav a.active{color:#fff;border-color:#2f6fed;background:#12203c}
-h2{font-size:11px;color:#7d8ca6;text-transform:uppercase;letter-spacing:.14em;margin:22px 0 9px;font-weight:600}
-.card{border:1px solid #1d2a42;border-radius:13px;background:#0b1220;margin-bottom:10px;overflow:hidden}
-.card-head{display:flex;align-items:center;gap:12px;padding:12px 14px;min-width:0}
-.hicon{width:34px;height:34px;border-radius:8px;flex:none}
-.brand{border-radius:2px;background:#0b1220}
+body{margin:0;background:radial-gradient(1100px 520px at 12% -12%,#0f1d36 0%,transparent 55%),radial-gradient(900px 500px at 100% 0%,#0a1424 0%,transparent 50%),var(--bg);color:var(--text);font:14px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:880px;margin:0 auto;padding:30px 18px 80px}
+.top{display:flex;align-items:center;gap:12px;min-width:0}
+.top > img{width:38px;height:38px;border-radius:10px;flex:none}
+h1{font-size:20px;margin:0;font-weight:700;letter-spacing:-.01em;line-height:1.2}
+h1 .q{color:var(--accent)}
+.tagline{color:var(--muted);font-size:11.5px;margin-top:2px}
+.pills{display:flex;gap:7px;margin-left:auto;flex-wrap:wrap;justify-content:flex-end;min-width:0}
+.pill{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:5px 11px;font:500 11px/1.2 var(--mono);color:#9fb0cc;max-width:260px}
+.pill > span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#keypill{display:inline-block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;flex:none;display:inline-block}
+.on{background:var(--ok);box-shadow:0 0 8px rgba(56,212,127,.5)}
+.off{background:#8a97ad}
+nav{display:inline-flex;gap:4px;margin:20px 0 6px;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:4px}
+nav a{padding:7px 18px;border-radius:8px;color:#93a2b8;text-decoration:none;font-size:13px;font-weight:600;transition:background .12s,color .12s}
+nav a:hover{color:#dbe6f5}
+nav a.active{color:#fff;background:#17253f;box-shadow:0 1px 0 rgba(255,255,255,.04) inset}
+h2{display:flex;align-items:center;gap:8px;font-size:11px;color:#71809a;text-transform:uppercase;letter-spacing:.14em;margin:26px 2px 10px;font-weight:700}
+h2 .count{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:18px;padding:0 6px;border-radius:6px;background:#101b2e;border:1px solid var(--line);color:#9fb0cc;font:600 10px/1 var(--mono);letter-spacing:0}
+.card{border:1px solid var(--line);border-radius:14px;background:linear-gradient(180deg,#0c1526,#0a111d);margin-bottom:10px;overflow:hidden}
+.card-head{display:flex;align-items:center;gap:12px;padding:13px 14px;min-width:0}
+.hicon{width:34px;height:34px;border-radius:9px;flex:none}
+.brand{border-radius:3px;background:#0b1220}
 .grow{flex:1;min-width:0}
-.title{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.subline{display:flex;align-items:center;gap:6px;font-size:11px;color:#7d8ca6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.card-body{display:flex;align-items:center;gap:8px;padding:0 14px 12px 60px;flex-wrap:wrap}
-select{background:#080e1a;border:1px solid #24324e;color:#cfe0f7;border-radius:8px;padding:7px 9px;font:inherit;font-size:12px;max-width:100%;min-width:0;flex:1}
-.details{display:none;padding:0 14px 12px 60px;font-size:11px;color:#6c7c96;word-break:break-all}
+.title{font-weight:650;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.subline{display:flex;align-items:center;gap:6px;font:400 11px/1.4 var(--mono);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.card-body{display:flex;align-items:center;gap:8px;padding:0 14px 13px 60px;flex-wrap:wrap}
+select{background:#080e1a;border:1px solid #24324e;color:#cfe0f7;border-radius:9px;padding:7px 9px;font:inherit;font-size:12.5px;font-family:var(--mono);max-width:100%;min-width:0;flex:1}
+select:focus,input:focus{outline:none;border-color:#2f6fed;box-shadow:0 0 0 3px rgba(47,111,237,.18)}
+.details{display:none;padding:0 14px 13px 60px;font:400 11px/1.5 var(--mono);color:#6c7c96;word-break:break-all}
 .details.show{display:block}
-button{background:#2f6fed;color:#fff;border:0;border-radius:8px;padding:7px 12px;font:inherit;font-size:12px;cursor:pointer}
-button.ghost{background:#16233d;border:1px solid #24324e;color:#cfe0f7}
-button.small{padding:4px 9px;font-size:11px}
+button{background:#2f6fed;color:#fff;border:0;border-radius:9px;padding:8px 13px;font:600 12.5px/1.2 inherit;font-family:inherit;cursor:pointer;transition:background .12s,transform .04s}
+button:hover{background:#3c7bf5}
+button:active{transform:translateY(1px)}
+button.ghost{background:#131e32;border:1px solid #24324e;color:#cfe0f7}
+button.ghost:hover{background:#182541}
+button.small{padding:5px 11px;font-size:12px}
 button:disabled{opacity:.45;cursor:default}
-input{background:#080e1a;border:1px solid #24324e;color:#dfe8f5;border-radius:8px;padding:8px 10px;font:inherit;font-size:12px;flex:1;min-width:0}
-.row{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #101a2c;min-width:0}
+input{background:#080e1a;border:1px solid #24324e;color:var(--text);border-radius:9px;padding:9px 11px;font:inherit;font-size:12.5px;flex:1;min-width:0}
+#filter{width:100%;margin:0 0 10px}
+.row{display:flex;align-items:center;gap:11px;padding:10px 14px;border-bottom:1px solid #111a2b;min-width:0;transition:background .12s}
+.row:hover{background:#0d1626}
 .row:last-child{border-bottom:0}
 .row > button{flex:none}
 .row .subline{min-width:0}
-#filter{width:100%;margin:0 0 8px}
-.switch{position:relative;width:44px;height:25px;flex:none;display:inline-block}
+.switch{position:relative;width:42px;height:24px;flex:none;display:inline-block}
 .switch input{opacity:0;width:0;height:0;position:absolute}
 .switch i{position:absolute;inset:0;background:#24324e;border-radius:999px;cursor:pointer;transition:.15s}
-.switch i:before{content:"";position:absolute;width:19px;height:19px;left:3px;top:3px;background:#8ea0bb;border-radius:50%;transition:.15s}
+.switch i:before{content:"";position:absolute;width:18px;height:18px;left:3px;top:3px;background:#8ea0bb;border-radius:50%;transition:.15s}
 .switch input:checked + i{background:#2f6fed}
-.switch input:checked + i:before{transform:translateX(19px);background:#fff}
-.badge{font-size:10px;border-radius:5px;padding:1px 7px;white-space:nowrap}
-.lock{color:#ffd166;border:1px solid #5a4a1a;background:#2a220e}
-.ok{color:#38d47f;border:1px solid #1c4a33;background:#0e241a}
+.switch input:checked + i:before{transform:translateX(18px);background:#fff}
+.badge{font:700 9.5px/1 var(--mono);letter-spacing:.05em;border-radius:5px;padding:3px 7px;white-space:nowrap}
+.lock{color:var(--amber);border:1px solid #5a4a1a;background:#2a220e}
+.ok{color:var(--ok);border:1px solid #1c4a33;background:#0e241a}
 .no{color:#8ea0bb;border:1px solid #24324e;background:#0d1526}
-.note{color:#6c7c96;font-size:11px;margin:8px 2px}
-.form{padding:4px 14px 14px;display:grid;gap:8px}
-.field{display:flex;align-items:center;gap:10px}
-.field > span{width:80px;flex:none;font-size:11px;color:#7d8ca6}
-.field input,.field select{flex:1;background:#080e1a;border:1px solid #24324e;color:#dfe8f5;border-radius:8px;padding:7px 9px;font:inherit;font-size:12px}
-.field input:disabled{opacity:.55}
-.check{display:flex;align-items:center;gap:8px;font-size:12px;color:#9fb0cc}
-.check input{flex:none;width:15px;height:15px;margin:0}
+.note{color:#6c7c96;font-size:11.5px;margin:10px 2px}
+.form{padding:6px 14px 15px;display:grid;gap:10px}
+.field{display:flex;align-items:center;gap:12px}
+.field > span{width:84px;flex:none;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+.field input,.field select{flex:1}
+.check{display:flex;align-items:center;gap:9px;font-size:12.5px;color:#9fb0cc;cursor:pointer}
+.check input{flex:none;width:15px;height:15px;margin:0;accent-color:#2f6fed}
 .form-actions{display:flex;gap:8px;margin-top:2px}
 .edit{background:#16233d;border:1px solid #24324e;color:#cfe0f7}
-.mline{padding:6px 14px;font-size:11.5px;color:#8ea0bb;border-bottom:1px solid #101a2c;display:flex;align-items:center;gap:8px}
+.mline{padding:8px 14px;font:400 11.5px/1.4 var(--mono);color:#8ea0bb;border-bottom:1px solid #111a2b;display:flex;align-items:center;gap:8px}
+.mline .badge{font-size:9px;padding:2px 5px}
 .mline:last-child{border-bottom:0}
-.mline .badge{font-size:9px;padding:0 5px}
-.toast{position:fixed;right:16px;bottom:16px;background:#12203c;border:1px solid #2f6fed;border-radius:8px;padding:10px 14px;font-size:12px;display:none;max-width:70vw}
+.keybar{display:flex;gap:8px;margin:10px 0}
+.toast{position:fixed;right:16px;bottom:16px;background:#12203c;border:1px solid #2f6fed;border-radius:10px;padding:10px 14px;font-size:12.5px;display:none;max-width:70vw;box-shadow:0 10px 40px rgba(0,0,0,.5)}
 @media (max-width:560px){
-  main{padding:18px 10px 60px}
-  h1{font-size:17px}
-  .card-head{gap:9px;padding:10px 10px}
-  .card-body,.details{padding-left:10px;padding-right:10px}
-  .row{gap:8px;padding:8px 10px}
-  .hicon{width:28px;height:28px}
-  .switch{width:40px;height:23px}
-  .switch i:before{width:17px;height:17px}
-  .switch input:checked + i:before{transform:translateX(17px)}
+  main{padding:20px 12px 70px}
+  .top{flex-wrap:wrap}
+  .pills{margin-left:0;width:100%;justify-content:flex-start}
+  .pill{max-width:100%}
+  nav{width:100%}
+  nav a{flex:1;text-align:center;padding:7px 10px}
+  .card-head{gap:9px;padding:11px 11px}
+  .card-body,.details{padding-left:11px;padding-right:11px}
+  .row{gap:8px;padding:9px 11px}
+  .hicon{width:30px;height:30px}
   .field{flex-wrap:wrap}
   .field > span{width:100%}
-  nav a{padding:6px 12px}
 }
 `;
 
@@ -433,22 +445,25 @@ function dashboard(cfg, env) {
 <link rel="icon" href="/icons/p/app.svg" type="image/svg+xml"/>
 <title>SubQ Hub</title><style>${CSS}</style></head>
 <body><main>
-  <div class="top"><h1>Sub<span class="q">Q</span> Hub</h1><span class="pill"><span id="dot" class="dot on"></span><span id="gw">${gw}</span></span><span class="pill" id="keypill"></span></div>
-  <p class="sub">local model gateway // one endpoint for every harness</p>
+  <header class="top">
+    <img src="/icons/p/app.svg" width="38" height="38" alt=""/>
+    <div><h1>Sub<span class="q">Q</span> Hub</h1><div class="tagline">local model gateway · one endpoint for every harness</div></div>
+    <div class="pills"><span class="pill"><span id="dot" class="dot on"></span><span id="gw">${gw}</span></span><span class="pill" id="keypill"></span></div>
+  </header>
 
   <nav><a href="#" data-tab="harnesses" class="active">Harnesses</a><a href="#" data-tab="providers">Providers</a></nav>
 
   <section id="panel-harnesses">
     <h2>Connected</h2>
     <div id="connected"></div>
-    <h2>Connect another harness (<span id="available-count">0</span>)</h2>
-    <input id="filter" placeholder="Filter harnesses..."/>
+    <h2>Available <span class="count" id="available-count">0</span></h2>
+    <input id="filter" placeholder="Filter harnesses..." autocomplete="off"/>
     <div class="card" id="available"></div>
     <p class="note">Connecting writes the gateway into that harness's own config file. Nothing is changed until you connect it.</p>
   </section>
 
   <section id="panel-providers" style="display:none">
-    <h2>Providers</h2>
+    <h2>SubQ provider</h2>
     <div class="card">
       <div class="card-head">
         <img class="hicon brand" src="/icons/p/subq.svg" width="34" height="34" alt=""/>
@@ -465,7 +480,7 @@ function dashboard(cfg, env) {
 
     <h2>Accounts</h2>
     <div class="card" id="keys"></div>
-    <div class="row" style="border:0;padding:8px 0">
+    <div class="keybar">
       <input id="keyinput" type="password" placeholder="Add a SubQ API key (sk-...)" autocomplete="off"/>
       <button data-act="key-add">Add key</button>
     </div>
