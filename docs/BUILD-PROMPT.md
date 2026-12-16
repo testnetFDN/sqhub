@@ -417,3 +417,12 @@ it from this specification.
 
 Stop when every item is true. Report what you built, the test output, and any
 checklist item you could not verify in this environment.
+
+Two rules for the reply itself:
+
+- Print every file in full. Never write "included above", "unchanged" or a file
+  you did not actually print - every file of the tree must appear in the reply,
+  even if the reply gets long.
+- The test suite must be green. If one of your own tests contradicts this
+  specification, fix the test; never weaken the implementation to satisfy a
+  wrong test.
