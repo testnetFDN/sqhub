@@ -1,4 +1,5 @@
 import http from "node:http";
+import https from "node:https";
 import { allModels, providerFor, refreshCatalog, contextLimit, SUBQ_ADVERTISED_OUTPUT } from "./catalog.mjs";
 import { convertRequest, convertResponse, StreamTranslator } from "./anthropic.mjs";
 import nodePath from "node:path";
@@ -32,6 +33,44 @@ function readBody(req, max = 64 * 1024 * 1024) {
     });
     req.on("end", () => resolve(Buffer.concat(chunks)));
     req.on("error", reject);
+  });
+}
+
+// A fetch-shaped request over node:http(s). node's fetch gives up on a
+// response that has not started after 5 minutes, which a very large prompt
+// easily exceeds; this has no such deadline.
+function httpRequest(url, { method = "GET", headers = {}, body, signal } = {}) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(url);
+    const mod = u.protocol === "https:" ? https : http;
+    const buf = body === undefined ? null : Buffer.isBuffer(body) ? body : Buffer.from(body);
+    const h = { ...headers };
+    if (buf) h["Content-Length"] = buf.length;
+    const req = mod.request(u, { method, headers: h }, (res) => {
+      let buffered = null;
+      const readAll = async () => {
+        if (buffered !== null) return buffered;
+        const parts = [];
+        for await (const c of res) parts.push(c);
+        buffered = Buffer.concat(parts);
+        return buffered;
+      };
+      resolve({
+        status: res.statusCode,
+        ok: res.statusCode >= 200 && res.statusCode < 300,
+        headers: { get: (n) => res.headers[String(n).toLowerCase()] ?? null },
+        body: res,
+        text: async () => (await readAll()).toString("utf8"),
+        json: async () => JSON.parse((await readAll()).toString("utf8")),
+      });
+    });
+    req.on("error", reject);
+    if (signal) {
+      if (signal.aborted) req.destroy(signal.reason);
+      else signal.addEventListener("abort", () => req.destroy(signal.reason), { once: true });
+    }
+    if (buf) req.write(buf);
+    req.end();
   });
 }
 
@@ -84,7 +123,7 @@ async function proxy(req, res, cfg, env, bodyBuf, pathAndQuery) {
 
   let up;
   try {
-    up = await fetch(`${upstream.baseURL}${pathAndQuery}`, {
+    up = await httpRequest(`${upstream.baseURL}${pathAndQuery}`, {
       method: "POST",
       headers,
       body: Buffer.from(JSON.stringify(body)),
@@ -96,13 +135,8 @@ async function proxy(req, res, cfg, env, bodyBuf, pathAndQuery) {
 
   res.writeHead(up.status, { "Content-Type": up.headers.get("content-type") || "application/json", "Cache-Control": "no-store" });
   if (!up.body) return res.end();
-  const reader = up.body.getReader();
   try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      res.write(value);
-    }
+    for await (const chunk of up.body) res.write(chunk);
   } catch {
     // client went away or upstream cut the stream
   } finally {
@@ -129,7 +163,7 @@ async function anthropicProxy(req, res, cfg, env, bodyBuf) {
     // The provider speaks Anthropic natively: forward the request as it is.
     let up;
     try {
-      up = await fetch(`${upstream.baseURL}/messages`, {
+      up = await httpRequest(`${upstream.baseURL}/messages`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -145,13 +179,8 @@ async function anthropicProxy(req, res, cfg, env, bodyBuf) {
     }
     res.writeHead(up.status, { "Content-Type": up.headers.get("content-type") || "application/json" });
     if (!up.body) return res.end();
-    const r = up.body.getReader();
     try {
-      for (;;) {
-        const { done, value } = await r.read();
-        if (done) break;
-        res.write(value);
-      }
+      for await (const chunk of up.body) res.write(chunk);
     } catch {}
     return res.end();
   }
@@ -159,7 +188,7 @@ async function anthropicProxy(req, res, cfg, env, bodyBuf) {
   payload.model = model.upstreamId;
   let up;
   try {
-    up = await fetch(`${upstream.baseURL}/chat/completions`, {
+    up = await httpRequest(`${upstream.baseURL}/chat/completions`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${upstream.apiKey}` },
       body: JSON.stringify(payload),
@@ -186,7 +215,6 @@ async function anthropicProxy(req, res, cfg, env, bodyBuf) {
 
   res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" });
   const tr = new StreamTranslator(body.model || model.id);
-  const reader = up.body.getReader();
   const dec = new TextDecoder();
   let buf = "";
   const handleLine = (line) => {
@@ -203,9 +231,7 @@ async function anthropicProxy(req, res, cfg, env, bodyBuf) {
     for (const ev of tr.push(chunk)) res.write(ev);
   };
   try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
+    for await (const value of up.body) {
       buf += dec.decode(value, { stream: true });
       let i;
       while ((i = buf.indexOf("\n")) >= 0) {
