@@ -55,6 +55,34 @@ test("icons are deterministic and derived from the model name", () => {
   assert.ok(fs.existsSync(file));
 });
 
+test("antigravity wire also prepares its launcher, unwire takes it back", () => {
+  const { dir } = tempEnv();
+  const oldHome = process.env.HOME;
+  process.env.HOME = dir;
+  try {
+    const apps = path.join(dir, ".local", "share", "applications");
+    fs.mkdirSync(apps, { recursive: true });
+    const launcher = path.join(apps, "antigravity.desktop");
+    fs.writeFileSync(launcher, '[Desktop Entry]\nName=Antigravity\nExec="/opt/Antigravity/antigravity" --no-sandbox %U\nType=Application\n');
+
+    const cfg = defaultConfig();
+    wireHarness("agy", cfg, { ...process.env, HOME: dir });
+    const wired = fs.readFileSync(launcher, "utf8");
+    assert.match(wired, /^Exec=env AGY_LLM_GATEWAY_URL=http:\/\/127\.0\.0\.1:18080 /m);
+    const settings = JSON.parse(fs.readFileSync(path.join(dir, ".antigravity", "settings.json"), "utf8"));
+    assert.equal(settings.models.defaultModelId, "subq/subq-savant-1.4");
+
+    unwireHarness("agy");
+    const back = fs.readFileSync(launcher, "utf8");
+    assert.doesNotMatch(back, /AGY_LLM_GATEWAY_URL/);
+    assert.match(back, /^Exec="\/opt\/Antigravity\/antigravity" --no-sandbox %U$/m);
+  } finally {
+    if (oldHome === undefined) delete process.env.HOME;
+    else process.env.HOME = oldHome;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("opencode harness wire and unwire", () => {
   const { dir, env } = tempEnv();
   const old = process.env.XDG_CONFIG_HOME;

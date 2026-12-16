@@ -37,6 +37,26 @@ function writeJSON(file, value) {
 const MARK_START = "# >>> sqhub (managed by SubQ Hub)";
 const MARK_END = "# <<< sqhub";
 
+// Antigravity takes its model gateway from the environment it is started
+// with, so wiring it means also preparing its launcher. This is our edit to
+// make, and our edit to take back.
+const antigravityEnv = (gw) => `env AGY_LLM_GATEWAY_URL=${gw} AGY_LLM_GATEWAY_WIRE_PROTOCOL=openai AGY_LLM_GATEWAY_API_KEY=sqhub`;
+const SYSTEM_ANTIGRAVITY = "/usr/share/applications/antigravity.desktop";
+
+function antigravityLauncher() {
+  return path.join(home(), ".local", "share", "applications", "antigravity.desktop");
+}
+
+function addGatewayToExec(text, gw) {
+  const m = text.match(/^Exec=(.*)$/m);
+  if (!m || m[1].includes("AGY_LLM_GATEWAY_URL=")) return text;
+  return text.replace(m[0], `Exec=${antigravityEnv(gw)} ${m[1]}`);
+}
+
+function removeGatewayFromExec(text) {
+  return text.replace(/^Exec=env (?:AGY_LLM_GATEWAY_[A-Z_]+=\S+ )+/m, "Exec=");
+}
+
 function replaceBlock(text, block) {
   const re = new RegExp(`${MARK_START.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[\\s\\S]*?${MARK_END.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\n?`, "m");
   const next = text.replace(re, "");
@@ -132,16 +152,39 @@ ${MARK_END}`;
       const pick = chosen(cfg, "agy") || models[0]?.id || "";
       if (pick) cur.models.defaultModelId = pick;
       writeJSON(file, cur);
-      return { path: file, changed: ["models.listSource -> SubQ Hub", "gateway.url -> SubQ Hub", ...(pick ? [`defaultModelId = ${pick}`] : [])] };
+      const changed = ["models.listSource -> SubQ Hub", "gateway.url -> SubQ Hub", ...(pick ? [`defaultModelId = ${pick}`] : [])];
+      const launcher = antigravityLauncher();
+      const source = fs.existsSync(launcher) ? launcher : fs.existsSync(SYSTEM_ANTIGRAVITY) ? SYSTEM_ANTIGRAVITY : null;
+      if (source) {
+        const text = fs.readFileSync(source, "utf8");
+        const next = addGatewayToExec(text, gw);
+        if (next !== text) {
+          fs.mkdirSync(path.dirname(launcher), { recursive: true });
+          fs.writeFileSync(launcher, next);
+          changed.push("launcher -> SubQ Hub env");
+        }
+      }
+      return { path: file, changed };
     },
     unwire() {
       const file = this.path();
       const cur = readJSON(file);
-      if (!cur) return { path: file, changed: [] };
-      if (cur.gateway) cur.gateway.enabled = false;
-      if (cur.models) delete cur.models.listSource;
-      writeJSON(file, cur);
-      return { path: file, changed: ["gateway disabled, listSource removed"] };
+      const changed = [];
+      if (cur) {
+        if (cur.gateway) cur.gateway.enabled = false;
+        if (cur.models) delete cur.models.listSource;
+        writeJSON(file, cur);
+        changed.push("gateway disabled, listSource removed");
+      }
+      const launcher = antigravityLauncher();
+      if (fs.existsSync(launcher)) {
+        const restored = removeGatewayFromExec(fs.readFileSync(launcher, "utf8"));
+        const system = fs.existsSync(SYSTEM_ANTIGRAVITY) ? fs.readFileSync(SYSTEM_ANTIGRAVITY, "utf8") : null;
+        if (system !== null && restored === system) fs.rmSync(launcher);
+        else fs.writeFileSync(launcher, restored);
+        changed.push("launcher restored");
+      }
+      return { path: file, changed };
     },
   },
 

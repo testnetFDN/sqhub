@@ -83,9 +83,19 @@ function httpRequest(url, { method = "GET", headers = {}, body, signal, retries 
   return attempt(retries);
 }
 
+// A model id may carry a reasoning level: "subq/subq-savant-1.4:high".
+const EFFORT_RE = /:(low|medium|high|max)$/;
+const effortOf = (id) => EFFORT_RE.exec(String(id || ""))?.[1] || "";
+const baseId = (id) => String(id || "").replace(EFFORT_RE, "");
+
+// Savant can be asked for a reasoning effort; the levels are listed as
+// separate entries so a harness can offer them as choices.
+const effortsOf = (m) => (m.provider === "subq" && /savant/.test(m.id) ? ["", "low", "high", "max"] : [""]);
+
 function findModel(cfg, id, env) {
   const models = allModels(cfg, env);
-  return models.find((m) => m.id === id) || models.find((m) => m.upstreamId === id) || null;
+  const base = baseId(id);
+  return models.find((m) => m.id === base) || models.find((m) => m.upstreamId === base) || null;
 }
 
 function authorized(req, cfg) {
@@ -96,17 +106,22 @@ function authorized(req, cfg) {
 }
 
 function antigravityList(cfg, env) {
-  const list = allModels(cfg, env).map((m) => {
+  const list = [];
+  for (const m of allModels(cfg, env)) {
     const big = m.provider === "subq";
-    return {
-      modelId: m.id,
-      displayName: m.id,
-      maxTokens: big ? contextLimit(m.id, env) : 1_000_000,
-      maxOutputTokens: big ? SUBQ_ADVERTISED_OUTPUT : 128_000,
-      supportsImages: true,
-      supportsThinking: true,
-    };
-  });
+    const context = big ? contextLimit(m.id, env) : 1_000_000;
+    const output = big ? SUBQ_ADVERTISED_OUTPUT : 128_000;
+    for (const effort of effortsOf(m)) {
+      list.push({
+        modelId: effort ? `${m.id}:${effort}` : m.id,
+        displayName: effort ? `${m.id} · ${effort[0].toUpperCase()}${effort.slice(1)}` : m.id,
+        maxTokens: context,
+        maxOutputTokens: output,
+        supportsImages: true,
+        supportsThinking: true,
+      });
+    }
+  }
   return { list };
 }
 
@@ -126,6 +141,8 @@ async function proxy(req, res, cfg, env, bodyBuf, pathAndQuery) {
     return oaiError(res, 400, `provider "${model.provider}" speaks the Anthropic protocol: use /v1/messages`, "invalid_request_error");
   }
 
+  const effort = effortOf(body.model);
+  if (effort && !body.reasoning_effort) body.reasoning_effort = effort;
   body.model = model.upstreamId;
   const headers = { "Content-Type": "application/json", Authorization: `Bearer ${upstream.apiKey}` };
   if (req.headers.accept) headers.Accept = req.headers.accept;
@@ -194,6 +211,8 @@ async function anthropicProxy(req, res, cfg, env, bodyBuf) {
     return res.end();
   }
 
+  const effort = effortOf(payload.model);
+  if (effort && !payload.reasoning_effort) payload.reasoning_effort = effort;
   payload.model = model.upstreamId;
   let up;
   try {
@@ -679,16 +698,33 @@ export function createGateway(cfg, env = process.env) {
 
     if (method === "GET" && path === "/v1/models") {
       if ((url.searchParams.get("format") || "") === "antigravity") return sendJSON(res, 200, antigravityList(cfg, env));
-      const data = allModels(cfg, env).map((m) => ({
-        id: m.id,
-        object: "model",
-        owned_by: m.provider,
-        name: m.id,
-        locked: m.locked,
-        context_length: m.provider === "subq" ? contextLimit(m.id, env) : undefined,
-        max_output_tokens: m.provider === "subq" ? SUBQ_ADVERTISED_OUTPUT : undefined,
-        icon: `/icons/${iconSlug(m.id)}.svg`,
-      }));
+      const data = [];
+      for (const m of allModels(cfg, env)) {
+        const big = m.provider === "subq";
+        const context = big ? contextLimit(m.id, env) : undefined;
+        const output = big ? SUBQ_ADVERTISED_OUTPUT : undefined;
+        for (const effort of effortsOf(m)) {
+          const id = effort ? `${m.id}:${effort}` : m.id;
+          data.push({
+            id,
+            object: "model",
+            owned_by: m.provider,
+            name: id,
+            locked: m.locked,
+            // harnesses spell the window differently; give them all of them
+            context_length: context,
+            context_window: context,
+            max_context_window: context,
+            max_context_tokens: context,
+            maxTokens: context,
+            max_output_tokens: output,
+            maxOutputTokens: output,
+            supportsImages: big ? true : undefined,
+            supportsThinking: big ? true : undefined,
+            icon: `/icons/${iconSlug(m.id)}.svg`,
+          });
+        }
+      }
       return sendJSON(res, 200, { object: "list", data });
     }
 
