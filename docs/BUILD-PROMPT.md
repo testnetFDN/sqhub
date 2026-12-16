@@ -42,7 +42,6 @@ sqhub/
   src/gateway.mjs         HTTP server, proxy, Anthropic bridge, dashboard HTML/CSS/JS
   src/anthropic.mjs       Anthropic Messages <-> OpenAI Chat Completions conversion
   src/icons.mjs           generated SVG icons + brand-mark resolution
-  src/pack.mjs            one request that carries whole directories
   src/cli.mjs             command line entry
   desktop/sqhub_desktop.py GTK3 + WebKit2 window around the dashboard
   scripts/install-user.sh per-user install / --uninstall
@@ -222,26 +221,6 @@ plus a 3px five-colour stripe at the top of the page. Flat dark background
   longest matching file name (`norm`, `dashed`, `-color` variants, aliases
   such as vscodium -> vscode). No match means the generated icon.
 
-## src/pack.mjs
-
-`sqhub pack <path...> --ask "..." [--model id] [--max-bytes N] [--out file]`
-sends whole files/directories as **one** request (no chunking, no retrieval).
-
-- Walk recursively, skipping `.git`, `node_modules`, `dist`, `build`, `out`,
-  `target`, `.cache`, `.next`, `.venv`, `venv`, `__pycache__`, `.idea`, `.gradle`,
-  `vendor`, `coverage`, `.turbo`, `.parcel-cache`. Read text files only (no NUL
-  byte in the first 8 KB), skip empty files and files over 2 MB, honour a total
-  byte budget (default 3 MB).
-- The prompt is structured: a one-line summary (file count, total size,
-  nothing retrieved or chunked), `## Question`, `## Project structure` (a
-  unicode file tree per input root with each file's size), `## Size by file
-  type`, `## Files` (each file as `### <root>/<rel>` in a fenced block with the
-  right language), and the question again under `## Task` at the end.
-- POST it to `<gw>/v1/chat/completions` (model default
-  `subq/subq-savant-1.4`), then print
-  `one request: N files, B bytes, P prompt tokens -> C completion tokens`
-  and the answer (or write it to `--out`).
-
 ## src/cli.mjs
 
 ```
@@ -252,7 +231,6 @@ sqhub icons [ls|generate]
 sqhub wire <harness>
 sqhub unwire <harness>
 sqhub harnesses
-sqhub pack <path...> --ask "..." [--model id] [--max-bytes N] [--out file]
 sqhub key [set]        (reads the key from stdin)
 sqhub config [get|set k=v]   (masks every key, including the keys array)
 ```
@@ -286,8 +264,6 @@ At least these, all hermetic (temporary HOME/XDG dirs):
 - icons are deterministic and differ per model;
 - harness wire then unwire for OpenCode leaves nothing behind, and the model
   entries carry per-model limits (Savant 4194304, Snap 393216);
-- pack collects text files, skips `node_modules` and binary files, and the
-  prompt contains the structure and the question;
 - Anthropic request/response conversion;
 - the gateway proxies a request to a mock upstream and returns its reply,
   and `/v1/models` lists the locked models.
@@ -324,11 +300,9 @@ At least these, all hermetic (temporary HOME/XDG dirs):
    key); a request with no key returns a clean 401/JSON error.
 10. An Anthropic `/v1/messages` request is bridged and returns an Anthropic
     response (streaming too).
-11. `sqhub pack README.md --ask "..."` prints one-request usage with
-    `prompt_tokens`.
-12. `./scripts/install-user.sh` installs the app for the user;
+11. `./scripts/install-user.sh` installs the app for the user;
     `./scripts/build-deb.sh` produces `dist/sqhub_<version>_amd64.deb`.
-13. The desktop window opens the dashboard and starts the gateway if needed.
+12. The desktop window opens the dashboard and starts the gateway if needed.
 
 Stop when every item is true. Report what you built, the test output, and any
 checklist item you could not verify in this environment.
