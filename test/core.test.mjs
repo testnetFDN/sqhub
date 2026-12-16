@@ -8,7 +8,7 @@ import { defaultConfig, loadConfig, saveConfig, configPath } from "../src/config
 import { allModels, addExtraModel, removeModel, isLocked } from "../src/catalog.mjs";
 import { iconSVG, initials, iconSlug, writeIcon } from "../src/icons.mjs";
 import { wireHarness, unwireHarness } from "../src/harness.mjs";
-import { collectFiles, buildPrompt } from "../src/pack.mjs";
+import { collectFiles, buildPrompt, packRequest } from "../src/pack.mjs";
 
 function tempEnv() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sqhub-test-"));
@@ -70,6 +70,26 @@ test("pack collects text files in one prompt and skips junk", () => {
   const prompt = buildPrompt(files, "what is this?");
   assert.match(prompt, /## Question\nwhat is this\?/);
   assert.match(prompt, /### .*a\.mjs/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("pack streams the answer and keeps the usage", async () => {
+  const { dir } = tempEnv();
+  const file = path.join(dir, "a.md");
+  fs.writeFileSync(file, "hello");
+  const sse = [
+    'data: {"choices":[{"delta":{"content":"hi "}}]}',
+    "",
+    'data: {"choices":[{"delta":{"content":"there"}}],"usage":{"prompt_tokens":12,"completion_tokens":3}}',
+    "",
+    "data: [DONE]",
+    "",
+  ].join("\n");
+  const fakeFetch = async () => new Response(sse, { headers: { "content-type": "text/event-stream" } });
+  const r = await packRequest({ paths: [file], ask: "q", model: "subq/subq-savant-1.4", fetchImpl: fakeFetch });
+  assert.equal(r.answer, "hi there");
+  assert.equal(r.prompt_tokens, 12);
+  assert.equal(r.completion_tokens, 3);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

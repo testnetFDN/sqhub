@@ -177,25 +177,82 @@ export async function packRequest({ paths, ask, model, env = process.env, maxByt
   if (!files.length) throw new Error("nothing to pack: no readable text files in those paths");
   const prompt = buildPrompt(files, ask);
   const url = gatewayURL(loadConfig(env));
-  const res = await fetchImpl(`${url}/v1/chat/completions`, {
-    method: "POST",
-    headers: { "content-type": "application/json", authorization: "Bearer sqhub" },
-    body: JSON.stringify({ model, messages: [{ role: "user", content: prompt }] }),
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-  const text = await res.text();
-  let body;
-  try {
-    body = JSON.parse(text);
-  } catch {
-    throw new Error(`gateway returned HTTP ${res.status}: ${text.slice(0, 300)}`);
+
+  // Streamed on purpose: a long prompt can take minutes before the first
+  // token, and a silent connection may be dropped. Streamed, the server keeps
+  // talking while it works.
+  const send = (withUsage) =>
+    fetchImpl(`${url}/v1/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer sqhub" },
+      body: JSON.stringify({
+        model,
+        messages: [{ role: "user", content: prompt }],
+        stream: true,
+        ...(withUsage ? { stream_options: { include_usage: true } } : {}),
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+
+  let res = await send(true);
+  if (!res.ok && res.status === 400) {
+    // not every OpenAI-compatible server knows stream_options
+    res = await send(false);
   }
-  if (!res.ok) throw new Error(`gateway returned HTTP ${res.status}: ${body?.error?.message || text.slice(0, 300)}`);
+  if (!res.ok) {
+    const text = await res.text();
+    let msg = text.slice(0, 300);
+    try {
+      msg = JSON.parse(text)?.error?.message || msg;
+    } catch {}
+    throw new Error(`gateway returned HTTP ${res.status}: ${msg}`);
+  }
+
+  const type = res.headers.get("content-type") || "";
+  if (!type.includes("event-stream")) {
+    const body = await res.json();
+    return {
+      files: files.length,
+      bytes,
+      prompt_tokens: body.usage?.prompt_tokens,
+      completion_tokens: body.usage?.completion_tokens,
+      answer: body.choices?.[0]?.message?.content || "",
+    };
+  }
+
+  let answer = "";
+  let usage = null;
+  let buf = "";
+  const dec = new TextDecoder();
+  const line = (l) => {
+    const t = l.trim();
+    if (!t.startsWith("data:")) return;
+    const data = t.slice(5).trim();
+    if (!data || data === "[DONE]") return;
+    let j;
+    try {
+      j = JSON.parse(data);
+    } catch {
+      return;
+    }
+    const d = j.choices?.[0]?.delta;
+    if (d?.content) answer += d.content;
+    if (j.usage) usage = j.usage;
+  };
+  for await (const chunk of res.body) {
+    buf += dec.decode(chunk, { stream: true });
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      line(buf.slice(0, i));
+      buf = buf.slice(i + 1);
+    }
+  }
+  if (buf) line(buf);
   return {
     files: files.length,
     bytes,
-    prompt_tokens: body.usage?.prompt_tokens,
-    completion_tokens: body.usage?.completion_tokens,
-    answer: body.choices?.[0]?.message?.content || "",
+    prompt_tokens: usage?.prompt_tokens ?? Math.ceil(bytes / 4),
+    completion_tokens: usage?.completion_tokens,
+    answer,
   };
 }
