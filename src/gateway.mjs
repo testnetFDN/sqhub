@@ -39,39 +39,48 @@ function readBody(req, max = 64 * 1024 * 1024) {
 // A fetch-shaped request over node:http(s). node's fetch gives up on a
 // response that has not started after 5 minutes, which a very large prompt
 // easily exceeds; this has no such deadline.
-function httpRequest(url, { method = "GET", headers = {}, body, signal } = {}) {
-  return new Promise((resolve, reject) => {
-    const u = new URL(url);
-    const mod = u.protocol === "https:" ? https : http;
-    const buf = body === undefined ? null : Buffer.isBuffer(body) ? body : Buffer.from(body);
-    const h = { ...headers };
-    if (buf) h["Content-Length"] = buf.length;
-    const req = mod.request(u, { method, headers: h }, (res) => {
-      let buffered = null;
-      const readAll = async () => {
-        if (buffered !== null) return buffered;
-        const parts = [];
-        for await (const c of res) parts.push(c);
-        buffered = Buffer.concat(parts);
-        return buffered;
-      };
-      resolve({
-        status: res.statusCode,
-        ok: res.statusCode >= 200 && res.statusCode < 300,
-        headers: { get: (n) => res.headers[String(n).toLowerCase()] ?? null },
-        body: res,
-        text: async () => (await readAll()).toString("utf8"),
-        json: async () => JSON.parse((await readAll()).toString("utf8")),
+function httpRequest(url, { method = "GET", headers = {}, body, signal, retries = 2 } = {}) {
+  const u = new URL(url);
+  const mod = u.protocol === "https:" ? https : http;
+  const buf = body === undefined ? null : Buffer.isBuffer(body) ? body : Buffer.from(body);
+  const h = { ...headers };
+  if (buf) h["Content-Length"] = buf.length;
+
+  const attempt = (left) =>
+    new Promise((resolve, reject) => {
+      const req = mod.request(u, { method, headers: h }, (res) => {
+        let buffered = null;
+        const readAll = async () => {
+          if (buffered !== null) return buffered;
+          const parts = [];
+          for await (const c of res) parts.push(c);
+          buffered = Buffer.concat(parts);
+          return buffered;
+        };
+        resolve({
+          status: res.statusCode,
+          ok: res.statusCode >= 200 && res.statusCode < 300,
+          headers: { get: (n) => res.headers[String(n).toLowerCase()] ?? null },
+          body: res,
+          text: async () => (await readAll()).toString("utf8"),
+          json: async () => JSON.parse((await readAll()).toString("utf8")),
+        });
       });
+      req.on("error", (err) => {
+        // A dropped connection before the response starts is worth one more
+        // try; the prompt is large but nothing has been generated yet.
+        if (left > 0 && !signal?.aborted) setTimeout(() => attempt(left - 1).then(resolve, reject), 1500);
+        else reject(err);
+      });
+      if (signal) {
+        if (signal.aborted) req.destroy(signal.reason);
+        else signal.addEventListener("abort", () => req.destroy(signal.reason), { once: true });
+      }
+      if (buf) req.write(buf);
+      req.end();
     });
-    req.on("error", reject);
-    if (signal) {
-      if (signal.aborted) req.destroy(signal.reason);
-      else signal.addEventListener("abort", () => req.destroy(signal.reason), { once: true });
-    }
-    if (buf) req.write(buf);
-    req.end();
-  });
+
+  return attempt(retries);
 }
 
 function findModel(cfg, id, env) {
