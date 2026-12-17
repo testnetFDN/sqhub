@@ -353,6 +353,15 @@ input{background:#080e1a;border:1px solid #24324e;color:var(--text);border-radiu
 .mcard .mprov{color:#5f708c}
 .lockicon{flex:none;color:var(--amber)}
 .keybar{display:flex;gap:8px;margin:10px 0}
+.pcard{padding:0}
+.phead{display:flex;align-items:center;gap:12px;width:100%;padding:13px 14px;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:14px}
+.phead:hover{background:#0d1729}
+.phead .grow{display:flex;flex-direction:column;min-width:0}
+.phead .title{font-weight:600;font-size:13.5px}
+.phead .subline{color:var(--muted);font:11px var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.phead .chev{color:var(--muted);font-size:11px;margin-left:2px}
+.pbody{padding:2px 14px 16px;border-top:1px solid var(--line)}
+.pbody h3{font-size:10.5px;text-transform:uppercase;letter-spacing:.12em;color:#71809a;margin:16px 0 8px;font-weight:700}
 .toast{position:fixed;right:16px;bottom:16px;background:#12203c;border:1px solid var(--subq-blue);border-radius:10px;padding:10px 14px;font-size:12.5px;display:none;max-width:70vw;box-shadow:0 10px 40px rgba(0,0,0,.5)}
 @media (max-width:560px){
   main{padding:20px 12px 70px}
@@ -440,26 +449,50 @@ async function render(){
       (m.locked ? lockSVG : '') +
       '<span class="mid"><span class="mprov">'+esc(prov)+'</span>'+esc(name)+'</span></div>';
   };
-  $('#models').innerHTML = s.models.filter(function(m){ return m.locked; }).map(card).join('');
-  var extras = s.providers || [];
-  $('#providers').innerHTML = extras.length ? extras.map(function(p){
-    var mine = s.models.filter(function(m){ return m.id.indexOf(p.id + '/') === 0; });
-    return '<div class="card"><div class="card-head">' +
-      '<img class="hicon brand" src="/icons/p/'+encodeURIComponent(p.id)+'.svg" width="34" height="34" alt=""/>' +
-      '<div class="grow"><div class="title">'+esc(p.name)+'</div><div class="subline">'+esc(p.baseURL)+'</div></div>' +
-      '<span class="badge '+(p.hasKey?'ok':'no')+'">'+(p.hasKey ? 'KEY …'+esc(p.keyHint) : 'NO KEY')+'</span>' +
-      '</div><div class="mgrid">'+(mine.length ? mine.map(card).join('') : '<span class="note">No models yet.</span>')+'</div></div>';
-  }).join('') : '<p class="note">No other providers yet.</p>';
+  if (window.__openProvider === undefined) window.__openProvider = 'subq';
+  var providerCard = function(o){
+    var isOpen = o.id === window.__openProvider;
+    return '<div class="card pcard'+(isOpen?' open':'')+'">' +
+      '<button class="phead" data-open="'+esc(o.id)+'">' +
+        '<img class="hicon brand" src="'+o.icon+'" width="34" height="34" alt=""/>' +
+        '<span class="grow"><span class="title">'+esc(o.name)+'</span><span class="subline">'+esc(o.url)+'</span></span>' +
+        o.badge + '<span class="chev">'+(isOpen?'▾':'▸')+'</span>' +
+      '</button>' +
+      (isOpen ? '<div class="pbody">'+o.body+'</div>' : '') +
+    '</div>';
+  };
   var p = s.provider || {};
-  $('#p-name').value = p.name || 'SubQ';
-  $('#p-url').value = p.baseURL || '';
-  $('#p-fetch').checked = p.fetchModels !== false;
-  $('#p-sub').textContent = p.baseURL || '';
   var keys = p.keys || [];
-  $('#keys').innerHTML = keys.length ? keys.map(function(k, i){
+  var keysHtml = keys.length ? keys.map(function(k, i){
     return '<div class="row"><div class="grow"><div class="title">key …'+esc(k.hint)+'</div></div>' +
       '<button class="ghost small" data-key-remove="'+i+'">Remove</button></div>';
-  }).join('') : '<p class="note" style="padding:10px 14px">No key yet. Add your own SubQ key below.</p>';
+  }).join('') : '<p class="note" style="padding:6px 0">No key yet. Add your own SubQ key below.</p>';
+  var cards = [providerCard({
+    id: 'subq', name: p.name || 'SubQ', url: p.baseURL || '', icon: '/icons/p/subq.svg',
+    badge: '<span class="badge ok">BUILT-IN</span>',
+    body:
+      '<h3>Provider</h3>' +
+      '<div class="form">' +
+        '<label class="field"><span>Name</span><input id="p-name" value="'+esc(p.name || 'SubQ')+'" autocomplete="off"/></label>' +
+        '<label class="field"><span>Base URL</span><input id="p-url" value="'+esc(p.baseURL || '')+'" autocomplete="off"/></label>' +
+        '<label class="check"><input type="checkbox" id="p-fetch"'+(p.fetchModels !== false ? ' checked' : '')+'/> Fetch the model list</label>' +
+        '<div class="form-actions"><button data-act="save-provider">Save</button><button class="ghost" data-act="refresh">Refresh models</button></div>' +
+      '</div>' +
+      '<h3>API key</h3>' + keysHtml +
+      '<div class="keybar"><input id="keyinput" type="password" placeholder="Add a SubQ API key (sk-...)" autocomplete="off"/><button data-act="key-add">Add key</button></div>' +
+      '<h3>Models</h3><div class="mgrid">' + s.models.filter(function(m){ return m.locked; }).map(card).join('') + '</div>'
+  })];
+  (s.providers || []).forEach(function(pr){
+    var mine = s.models.filter(function(m){ return m.id.indexOf(pr.id + '/') === 0; });
+    cards.push(providerCard({
+      id: pr.id, name: pr.name, url: pr.baseURL, icon: '/icons/p/' + encodeURIComponent(pr.id) + '.svg',
+      badge: '<span class="badge ' + (pr.hasKey ? 'ok' : 'no') + '">' + (pr.hasKey ? 'KEY …' + esc(pr.keyHint) : 'NO KEY') + '</span>',
+      body:
+        '<h3>API key</h3><div class="row"><div class="grow"><div class="title">key …' + esc(pr.keyHint) + '</div></div></div>' +
+        '<h3>Models</h3><div class="mgrid">' + (mine.length ? mine.map(card).join('') : '<span class="note">No models yet.</span>') + '</div>'
+    }));
+  });
+  $('#providers').innerHTML = cards.join('');
 }
 document.addEventListener('change', async function(e){
   var t = e.target;
@@ -485,6 +518,7 @@ document.addEventListener('input', function(e){
 });
 document.addEventListener('click', async function(e){
   var b = e.target.closest('button');
+  if(b && b.dataset.open !== undefined){ window.__openProvider = window.__openProvider === b.dataset.open ? '' : b.dataset.open; render(); return; }
   if(b && b.dataset.connect){ try{ await post('/api/wire', {name:b.dataset.connect}); toast('Connected '+b.dataset.connect); render(); }catch(err){ toast('Error: '+err.message); } return; }
   if(b && b.dataset.details){ var d=$('#det-'+b.dataset.details); if(d) d.classList.toggle('show'); return; }
   if(b && b.dataset.act === 'refresh'){ b.disabled=true; try{ await post('/api/refresh'); toast('SubQ model list refreshed'); render(); }catch(err){ toast('Error: '+err.message); } b.disabled=false; return; }
@@ -537,34 +571,9 @@ function dashboard(cfg, env) {
   </section>
 
   <section id="panel-providers" style="display:none">
-    <h2>SubQ provider</h2>
-    <div class="card">
-      <div class="card-head">
-        <img class="hicon brand" src="/icons/p/subq.svg" width="34" height="34" alt=""/>
-        <div class="grow"><div class="title">SubQ</div><div class="subline" id="p-sub">${subq}</div></div>
-        <span class="badge ok">BUILT-IN</span>
-      </div>
-      <div class="form">
-        <label class="field"><span>Name</span><input id="p-name" autocomplete="off"/></label>
-        <label class="field"><span>Base URL</span><input id="p-url" autocomplete="off"/></label>
-        <label class="check"><input type="checkbox" id="p-fetch"/> Fetch the model list</label>
-        <div class="form-actions"><button data-act="save-provider">Save</button><button class="ghost" data-act="refresh">Refresh models</button></div>
-      </div>
-    </div>
-
-    <h2>Other providers</h2>
+    <h2>Providers</h2>
     <div id="providers"></div>
-
-    <h2>Accounts</h2>
-    <div class="card" id="keys"></div>
-    <div class="keybar">
-      <input id="keyinput" type="password" placeholder="Add a SubQ API key (sk-...)" autocomplete="off"/>
-      <button data-act="key-add">Add key</button>
-    </div>
-
-    <h2>Models</h2>
-    <div class="card" id="models"></div>
-    <p class="note">SubQ models are locked: they always stay in the list. Each person brings their own API keys.</p>
+    <p class="note">Click a provider to see its models and API key. SubQ models are locked: they always stay in the list.</p>
   </section>
 </main><div id="toast" class="toast"></div><script>${APP_JS}</script></body></html>`;
 }
