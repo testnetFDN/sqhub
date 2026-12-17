@@ -440,6 +440,14 @@ async function render(){
       (m.locked ? lockSVG : '<span class="badge no">EXTRA</span>') +
       '<span class="mid"><span class="mprov">'+esc(prov)+'</span>'+esc(name)+'</span></div>';
   }).join('');
+  var extras = s.providers || [];
+  $('#providers').innerHTML = extras.length ? extras.map(function(p){
+    var n = s.models.filter(function(m){ return m.id.indexOf(p.id + '/') === 0; }).length;
+    return '<div class="card"><div class="card-head">' +
+      '<div class="grow"><div class="title">'+esc(p.name)+'</div><div class="subline">'+esc(p.baseURL)+'</div></div>' +
+      '<span class="badge '+(p.hasKey?'ok':'no')+'">'+(p.hasKey ? 'KEY …'+esc(p.keyHint) : 'NO KEY')+'</span>' +
+      '</div><div class="details">'+n+' models · '+esc(p.protocol)+'</div></div>';
+  }).join('') : '<p class="note">No other providers yet.</p>';
   var p = s.provider || {};
   $('#p-name').value = p.name || 'SubQ';
   $('#p-url').value = p.baseURL || '';
@@ -542,6 +550,9 @@ function dashboard(cfg, env) {
       </div>
     </div>
 
+    <h2>Other providers</h2>
+    <div id="providers"></div>
+
     <h2>Accounts</h2>
     <div class="card" id="keys"></div>
     <div class="keybar">
@@ -624,6 +635,14 @@ export function createGateway(cfg, env = process.env) {
           fetchModels: s.fetchModels !== false,
           keys: subqKeys(cfg, env).map((k) => ({ hint: k.slice(-4) })),
         },
+        providers: Object.entries(cfg.providers || {}).map(([id, p]) => ({
+          id,
+          name: p.name || id,
+          baseURL: p.baseURL || "",
+          protocol: p.protocol || "openai-chat",
+          hasKey: Boolean(p.apiKey),
+          keyHint: p.apiKey ? String(p.apiKey).slice(-4) : "",
+        })),
         harnesses: harnessList(cfg, env),
         models: allModels(cfg, env).map((m) => ({ id: m.id, locked: m.locked, icon: iconSlug(m.id) })),
       });
