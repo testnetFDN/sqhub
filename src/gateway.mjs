@@ -346,7 +346,7 @@ input{background:#080e1a;border:1px solid #24324e;color:var(--text);border-radiu
 .check input{flex:none;width:15px;height:15px;margin:0;accent-color:#2f6fed}
 .form-actions{display:flex;gap:8px;margin-top:2px}
 .edit{background:#16233d;border:1px solid #24324e;color:#cfe0f7}
-#models{display:grid;grid-template-columns:repeat(auto-fill,minmax(185px,1fr));gap:8px;padding:12px}
+#models,.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(185px,1fr));gap:8px;padding:12px}
 .mcard{display:flex;align-items:center;gap:7px;min-width:0;padding:8px 10px;border:1px solid #1b2740;border-radius:9px;background:#0a1322;font:400 11px/1.3 var(--mono);color:#a9b8cf}
 .mcard.locked{border-color:#2c2c1e;background:#0f1220}
 .mcard .mid{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -432,21 +432,22 @@ async function render(){
   $('#available').innerHTML = rest.length ? rest.map(freeRow).join('') : '<p class="note">'+(s.harnesses.length ? 'Every harness is connected.' : 'No harness found on this machine.')+'</p>';
   $('#available-count').textContent = rest.length;
   var lockSVG = '<svg class="lockicon" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>';
-  $('#models').innerHTML = s.models.map(function(m){
+  var card = function(m){
     var slash = m.id.indexOf('/');
     var prov = slash > 0 ? m.id.slice(0, slash + 1) : '';
     var name = slash > 0 ? m.id.slice(slash + 1) : m.id;
     return '<div class="mcard'+(m.locked?' locked':'')+'" title="'+esc(m.id)+'">' +
-      (m.locked ? lockSVG : '<span class="badge no">EXTRA</span>') +
+      (m.locked ? lockSVG : '') +
       '<span class="mid"><span class="mprov">'+esc(prov)+'</span>'+esc(name)+'</span></div>';
-  }).join('');
+  };
+  $('#models').innerHTML = s.models.filter(function(m){ return m.locked; }).map(card).join('');
   var extras = s.providers || [];
   $('#providers').innerHTML = extras.length ? extras.map(function(p){
-    var n = s.models.filter(function(m){ return m.id.indexOf(p.id + '/') === 0; }).length;
+    var mine = s.models.filter(function(m){ return m.id.indexOf(p.id + '/') === 0; });
     return '<div class="card"><div class="card-head">' +
       '<div class="grow"><div class="title">'+esc(p.name)+'</div><div class="subline">'+esc(p.baseURL)+'</div></div>' +
       '<span class="badge '+(p.hasKey?'ok':'no')+'">'+(p.hasKey ? 'KEY …'+esc(p.keyHint) : 'NO KEY')+'</span>' +
-      '</div><div class="details">'+n+' models · '+esc(p.protocol)+'</div></div>';
+      '</div><div class="mgrid">'+(mine.length ? mine.map(card).join('') : '<span class="note">No models yet.</span>')+'</div></div>';
   }).join('') : '<p class="note">No other providers yet.</p>';
   var p = s.provider || {};
   $('#p-name').value = p.name || 'SubQ';
