@@ -445,6 +445,7 @@ async function render(){
   $('#providers').innerHTML = extras.length ? extras.map(function(p){
     var mine = s.models.filter(function(m){ return m.id.indexOf(p.id + '/') === 0; });
     return '<div class="card"><div class="card-head">' +
+      '<img class="hicon brand" src="/icons/p/'+encodeURIComponent(p.id)+'.svg" width="34" height="34" alt=""/>' +
       '<div class="grow"><div class="title">'+esc(p.name)+'</div><div class="subline">'+esc(p.baseURL)+'</div></div>' +
       '<span class="badge '+(p.hasKey?'ok':'no')+'">'+(p.hasKey ? 'KEY …'+esc(p.keyHint) : 'NO KEY')+'</span>' +
       '</div><div class="mgrid">'+(mine.length ? mine.map(card).join('') : '<span class="note">No models yet.</span>')+'</div></div>';
@@ -589,6 +590,17 @@ export function createGateway(cfg, env = process.env) {
         const file = id === "p/app" ? appIconPath() : fs.existsSync(own) ? own : nodePath.join(brandDir(), "subq.svg");
         res.writeHead(200, { "Content-Type": iconType(file), "Cache-Control": "public, max-age=3600" });
         return res.end(fs.existsSync(file) ? fs.readFileSync(file) : iconSVG("subq"));
+      }
+      if (id.startsWith("p/")) {
+        const pid = id.slice(2);
+        const pname = cfg.providers?.[pid]?.name || pid;
+        const brand = brandIcon(pname);
+        if (brand) {
+          res.writeHead(200, { "Content-Type": iconType(brand), "Cache-Control": "public, max-age=3600" });
+          return res.end(fs.readFileSync(brand));
+        }
+        res.writeHead(200, { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=3600" });
+        return res.end(iconSVG(`provider/${pid}`));
       }
       let name = null;
       if (id.startsWith("h/")) {
